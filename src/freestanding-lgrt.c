@@ -1,6 +1,6 @@
-/* SPDX-License-Identifier: 0BSD */
-
-/* Copyright (C) 2026 Mintsuki and contributors.
+/* SPDX-License-Identifier: 0BSD
+ *
+ * Copyright (C) 2026 Mintsuki and contributors.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted.
@@ -23,9 +23,9 @@
 #elif (defined(__clang__) && __clang_major__ < 6) \
    || (!defined(__clang__) && (__GNUC__ < 4 || (__GNUC__ == 4 && __GNUC_MINOR__ < 8)))
 #   error "Compile freestanding-lgrt with GCC 4.8 or later, or Clang 6 or later."
-// The code generation of 32-bit LoongArch is unfinished before Clang 18.
 #elif defined(__clang__) && __clang_major__ < 18 && defined(__loongarch__) \
    && __loongarch_grlen == 32
+    // The code generation of 32-bit LoongArch is unfinished before Clang 18.
 #   error "Compile freestanding-lgrt for 32-bit LoongArch with Clang 18 or later."
 #endif
 
@@ -95,7 +95,7 @@
 __extension__ typedef __int128 i128;
 __extension__ typedef unsigned __int128 u128;
 #else
-#define HAS_INT128 0
+#   define HAS_INT128 0
 #endif
 
 #define STR(x) #x
@@ -115,12 +115,12 @@ __extension__ typedef unsigned __int128 u128;
 #elif defined(__clang__)
 #   if defined(__riscv) && __clang_major__ < 10
 #       define TRAP() do { \
-            __asm__ volatile ("unimp"); \
+            __asm__ volatile ("unimp" ::: "memory"); \
             for (;;) {} \
         } while (0)
 #   elif defined(__hexagon__) && __clang_major__ < 9
-// A misaligned load from an unmapped address, the address kept in memory as
-// Clang 8 rejects a misaligned constant one.
+        // A misaligned load from an unmapped address, the address kept in
+        // memory as Clang 8 rejects a misaligned constant one.
 #       define TRAP() do { \
             volatile uint64_t *volatile TRAP_address = (volatile uint64_t *)0xbadc0fee; \
             \
@@ -130,59 +130,60 @@ __extension__ typedef unsigned __int128 u128;
 #   endif
 #elif defined(__sh__)
 #   define TRAP() do { \
-        __asm__ volatile (".word 0xfffd"); \
+        __asm__ volatile (".short 0xfffd" ::: "memory"); \
         for (;;) {} \
     } while (0)
 #elif defined(__or1k__)
-// The bit of SR it names is the one that is always set, as the instruction
-// tests that bit in the older versions of the architecture.
+    // The bit of SR it names is the one that is always set, as the instruction
+    // tests that bit in the older versions of the architecture.
 #   define TRAP() do { \
-        __asm__ volatile ("l.trap 15"); \
+        __asm__ volatile ("l.trap 15" ::: "memory"); \
         for (;;) {} \
     } while (0)
 #elif defined(__MICROBLAZE__)
-// A load from an unmapped address, as the illegal instruction exception is an
-// option of the cores.
+    // A load from an unmapped address, as the illegal instruction exception is
+    // an option of the cores.
 #   define TRAP() do { \
         (void)*(volatile uint32_t *)0xffffefee; \
         for (;;) {} \
     } while (0)
 #elif defined(__XTENSA__)
 #   define TRAP() do { \
-        __asm__ volatile ("ill"); \
+        __asm__ volatile ("ill" ::: "memory"); \
         for (;;) {} \
     } while (0)
 #elif defined(__ARC600__) || defined(__ARC601__)
 #   define TRAP() do { \
-        __asm__ volatile ("swi"); \
+        __asm__ volatile ("swi" ::: "memory"); \
         for (;;) {} \
     } while (0)
 #elif defined(__arc__)
 #   define TRAP() do { \
-        __asm__ volatile ("trap_s 5"); \
+        __asm__ volatile ("trap_s 5" ::: "memory"); \
         for (;;) {} \
     } while (0)
 #elif __GNUC__ == 4 && __GNUC_MINOR__ == 8
 #   if defined(__aarch64__)
 #       define TRAP() do { \
-            __asm__ volatile ("brk #1000"); \
+            __asm__ volatile ("brk #1000" ::: "memory"); \
             for (;;) {} \
         } while (0)
 #   elif defined(__arm__)
-// The udf instruction, encoded by hand, as old assemblers lack the mnemonic.
+        // The udf instruction, encoded by hand, as old assemblers lack the
+        // mnemonic.
 #       if defined(__thumb__)
 #           define TRAP() do { \
-                __asm__ volatile (".inst.n 0xdeff"); \
+                __asm__ volatile (".inst.n 0xdeff" ::: "memory"); \
                 for (;;) {} \
             } while (0)
 #       else
 #           define TRAP() do { \
-                __asm__ volatile (".inst 0xe7f000f0"); \
+                __asm__ volatile (".inst 0xe7f000f0" ::: "memory"); \
                 for (;;) {} \
             } while (0)
 #       endif
 #   endif
-#endif // defined(__AVR__) || defined(__MSP430__)
+#endif
 
 #if !defined(TRAP)
 #   define TRAP() do { \
@@ -357,10 +358,10 @@ static inline uint64_t sign_mask64(uint64_t x) {
 
 #define SIGN_MASK32(x) sign_mask32(x)
 #define SIGN_MASK64(x) sign_mask64(x)
-#else // defined(__AVR__) && defined(__clang__) && __clang_major__ >= 16 && !defined(__OPTIMIZE__)
-#define SIGN_MASK32(x) ((uint32_t)0 - ((x) >> 31))
-#define SIGN_MASK64(x) ((uint64_t)0 - ((x) >> 63))
-#endif // defined(__AVR__) && defined(__clang__) && __clang_major__ >= 16 && !defined(__OPTIMIZE__)
+#else
+#   define SIGN_MASK32(x) ((uint32_t)0 - ((x) >> 31))
+#   define SIGN_MASK64(x) ((uint64_t)0 - ((x) >> 63))
+#endif
 
 // The redundant sign bits are the leading zeros, but for the sign bit itself,
 // of the value with its complement for a negative one.
@@ -442,7 +443,7 @@ int __popcountti2(i128 a) {
     return (int)sum_nibbles64(lo + hi);
 }
 
-#else // HAS_INT128
+#else
 
 int __popcountdi2(int64_t a) {
     uint64_t x = (uint64_t)a;
@@ -452,7 +453,7 @@ int __popcountdi2(int64_t a) {
     return (int)sum_nibbles32(lo + hi);
 }
 
-#endif // HAS_INT128
+#endif
 
 static inline uint32_t parity32(uint32_t x) {
     x ^= x >> 16;
@@ -513,7 +514,7 @@ uint64_t __bswapdi2(uint64_t a) {
 
     return (lo << 32) | hi;
 }
-#endif // !defined(__AVR__) || defined(__AVR_TINY__)
+#endif
 
 // Compilers may implement double-word comparisons by calling these routines,
 // so they compare single-word halves.
@@ -633,8 +634,8 @@ union words_64 {
 #define HIGH_32(x) (((union words_64){ .whole = (x) }).words[1])
 #define JOIN_32(hi, lo) (((union words_64){ .words = { (lo), (hi) } }).whole)
 #else
-#define HIGH_32(x) ((uint32_t)((x) >> 32))
-#define JOIN_32(hi, lo) (((uint64_t)(hi) << 32) | (lo))
+#   define HIGH_32(x) ((uint32_t)((x) >> 32))
+#   define JOIN_32(hi, lo) (((uint64_t)(hi) << 32) | (lo))
 #endif
 
 SHIFT_ATTRIBUTE int64_t SHIFT_NAME(__ashldi3)(int64_t a, shift_count b) {
@@ -760,7 +761,7 @@ i128 __lshrti3(i128 a, int b) {
 // function that this is part of, for ever, so it is not told that the mask is
 // of one bit.
 
-#define HIDE_BIT(bit) __asm__ ("" : "+r"(bit))
+#define HIDE_BIT(bit) __asm__ volatile ("" : [hidden] "+r"(bit))
 
 // What startup code runs on, with the data of a stack guard not yet there.
 #if defined(__clang__)
@@ -823,7 +824,7 @@ int64_t __muldi3(int64_t a, int64_t b) {
     return (int64_t)shift_add_mul64((uint64_t)a, (uint64_t)b);
 }
 
-#else // LGRT_64BIT
+#else
 
 // A widening multiplication could compile into a call to __muldi3, so the
 // product comes from 16-bit pieces. Neither middle sum can overflow, as (2^16
@@ -861,7 +862,7 @@ uint64_t __umulsidi3(uint32_t a, uint32_t b) {
 }
 #endif
 
-#endif // LGRT_64BIT
+#endif
 
 #if HAS_INT128
 
@@ -893,7 +894,7 @@ i128 __multi3(i128 a, i128 b) {
     return (i128)(wide_mul64(xl, yl) + ((u128)cross << 64));
 }
 
-#endif // HAS_INT128
+#endif
 
 // With -ftrapv, signed arithmetic can compile into calls to the routines
 // below, so they, and everything they call, compute on unsigned values.
@@ -914,7 +915,7 @@ static inline uint32_t mulo32(int32_t a, int32_t b, bool *overflow) {
     return (uint32_t)p;
 }
 
-#else // LGRT_64BIT
+#else
 
 static inline uint32_t mulo32(int32_t a, int32_t b, bool *overflow) {
     uint32_t x = (uint32_t)a;
@@ -947,7 +948,7 @@ static inline uint32_t mulo32(int32_t a, int32_t b, bool *overflow) {
     return (p ^ ((uint32_t)0 - neg)) + neg;
 }
 
-#endif // LGRT_64BIT
+#endif
 
 int32_t __mulosi4(int32_t a, int32_t b, int *overflow) {
     bool overflowed;
@@ -1039,7 +1040,7 @@ i128 __muloti4(i128 a, i128 b, int *overflow) {
     return (i128)p;
 }
 
-#endif // HAS_INT128
+#endif
 
 int32_t __mulvsi3(int32_t a, int32_t b) {
     bool overflow;
@@ -1161,20 +1162,27 @@ i128 __subvti3(i128 a, i128 b) {
 // operands, and HW_DIV64 whether it has one for 64-bit operands held in single
 // registers.
 
-#if defined(__i386__) || defined(__x86_64__) || defined(__aarch64__) \
- || (defined(__arm__) && defined(__ARM_FEATURE_IDIV)) || defined(__mips__) \
- || defined(__powerpc__) || defined(__s390__) || defined(__loongarch__) \
- || (defined(__riscv) && defined(__riscv_div)) || defined(__sparc_v8__) || defined(__sparcv8) \
- || defined(__sparc_v9__) || defined(__sparcv9) || defined(__mc68020__) || defined(__mc68030__) \
- || defined(__mc68040__) || defined(__mc68060__) || defined(__mcfhwdiv__) \
+#if defined(__i386__) || defined(__x86_64__) \
+ || defined(__aarch64__) || (defined(__arm__) && defined(__ARM_FEATURE_IDIV)) \
+ || defined(__mips__) || defined(__powerpc__) \
+ || defined(__s390__) || defined(__loongarch__) \
+ || (defined(__riscv) && defined(__riscv_div)) || defined(__sparc_v8__) \
+ || defined(__sparcv8) || defined(__sparc_v9__) \
+ || defined(__sparcv9) || defined(__mc68020__) \
+ || defined(__mc68030__) || defined(__mc68040__) \
+ || defined(__mc68060__) || defined(__mcfhwdiv__) \
  || defined(__ARC_DIVREM__)
 #   define HW_DIV32 1
 #else
 #   define HW_DIV32 0
 #endif
 
-#if defined(__x86_64__) || defined(__aarch64__) || (defined(__mips64) && LGRT_64BIT) \
- || defined(__powerpc64__) || defined(__s390x__) || defined(__loongarch64) \
+#if defined(__x86_64__) \
+ || defined(__aarch64__) \
+ || (defined(__mips64) && LGRT_64BIT) \
+ || defined(__powerpc64__) \
+ || defined(__s390x__) \
+ || defined(__loongarch64) \
  || (defined(__riscv) && defined(__riscv_div) && __riscv_xlen == 64) \
  || (defined(__sparc__) && defined(__arch64__))
 #   define HW_DIV64 1
@@ -1303,15 +1311,20 @@ static inline uint64_t hw_udivmod64(uint64_t a, uint64_t b, uint64_t *rem) {
 // Divides hi:lo by v. As hi < v, the quotient fits in 64 bits, so divq cannot
 // fault.
 static inline uint64_t udiv128by64(uint64_t hi, uint64_t lo, uint64_t v, uint64_t *rem) {
-    uint64_t q;
-    uint64_t r;
+    uint64_t q = lo;
+    uint64_t r = hi;
 
-    __asm__ ("{divq %4|div %4}" : "=a"(q), "=d"(r) : "0"(lo), "1"(hi), "r"(v) : "cc");
+    __asm__ volatile (
+        "{divq %[divisor]|div %[divisor]}"
+        : [quotient] "+a"(q), [remainder] "+d"(r)
+        : [divisor] "r"(v)
+        : "cc"
+    );
     *rem = r;
     return q;
 }
 
-#else // defined(__x86_64__)
+#else
 
 // A step of Knuth's Algorithm D with 32-bit digits: divides u:next by v, where
 // v has its top bit set and u < v, so that the quotient is a single digit. Its
@@ -1351,7 +1364,7 @@ static inline uint64_t udiv128by64(uint64_t hi, uint64_t lo, uint64_t v, uint64_
     return ((uint64_t)q1 << 32) | q0;
 }
 
-#endif // defined(__x86_64__)
+#endif
 
 static inline u128 udivmod128(u128 a, u128 b, u128 *rem) {
     uint64_t ah = (uint64_t)(a >> 64);
@@ -1406,7 +1419,7 @@ u128 __udivmodti4(u128 a, u128 b, u128 *rem) {
     return q;
 }
 
-#endif // HAS_INT128
+#endif
 
 // SuperH's __udivsi3 is assembly with a special convention, defined further
 // on.
@@ -1519,7 +1532,7 @@ i128 __divti3(i128 a, i128 b) {
     return (i128)divmod128(a, b, &r);
 }
 
-#endif // HAS_INT128
+#endif
 
 int32_t __modsi3(int32_t a, int32_t b) {
     uint32_t r;
@@ -1719,11 +1732,23 @@ int __clrsbhi2(int16_t a) {
 
 // GCC 4.9 for MSP430 calls these for switches.
 int __cmpsi2(int32_t a, int32_t b) {
-    return a < b ? 0 : (a > b ? 2 : 1);
+    if (a < b) {
+        return 0;
+    }
+    if (a > b) {
+        return 2;
+    }
+    return 1;
 }
 
 int __ucmpsi2(uint32_t a, uint32_t b) {
-    return a < b ? 0 : (a > b ? 2 : 1);
+    if (a < b) {
+        return 0;
+    }
+    if (a > b) {
+        return 2;
+    }
+    return 1;
 }
 
 int __clzhi2(uint16_t a) {
@@ -1818,9 +1843,9 @@ int16_t __modhi3(int16_t a, int16_t b) {
     return (int16_t)r;
 }
 
-#endif // !defined(__AVR__)
+#endif
 
-#endif // __SIZEOF_INT__ == 2
+#endif
 
 #if defined(__ARM_EABI__)
 
@@ -1854,7 +1879,7 @@ uint64_t __aeabi_idivmod(int a, int b) {
     return aeabi_pair(q, r);
 }
 
-#endif // defined(__ARM_EABI__)
+#endif
 
 #if defined(__ARM_EABI__)
 
@@ -2040,7 +2065,11 @@ static inline void aeabi_read_bytes(void *value, const void *address, size_t n) 
     }
 }
 
-static inline void aeabi_write_bytes(void *address, const void *value, size_t n) {
+static inline void aeabi_write_bytes(
+    void *address,
+    const void *value,
+    size_t n
+) {
     volatile unsigned char *d = address;
     const unsigned char *s = value;
 
@@ -2073,7 +2102,7 @@ int64_t __aeabi_uwrite8(int64_t value, void *address) {
     return value;
 }
 
-#endif // defined(__ARM_EABI__)
+#endif
 
 // AArch64 without its floating-point registers: GCC tells of that with
 // __ARM_FP, or __FP_FAST_FMAF before 5, and Clang before 17 only by leaving
@@ -2192,16 +2221,11 @@ int64_t __aeabi_uwrite8(int64_t value, void *address) {
 // The quiet bit is the other way round on MIPS before NaN 2008, on PA-RISC,
 // and on SuperH.
 #if (defined(__mips__) && !defined(__mips_nan2008)) || defined(__hppa__) || defined(__sh__)
+#   define NAN_QUIET_CLEAR 1
 #   define FP_NAN(T, E, F) (FP_INF(T, E, F) | (((T)1 << ((F) - 1)) - 1))
-#   define WIDE_QUIET(bit) wide_sub(bit, wide_make(0, 1))
 #else
+#   define NAN_QUIET_CLEAR 0
 #   define FP_NAN(T, E, F) (FP_INF(T, E, F) | ((T)1 << ((F) - 1)))
-// In the 96-bit format of m68k, the FPU and compilers set all the bits.
-#   if defined(__m68k__)
-#       define WIDE_QUIET(bit) wide_or(bit, wide_sub(bit, wide_make(0, 1)))
-#   else
-#       define WIDE_QUIET(bit) (bit)
-#   endif
 #endif
 
 // Workaround: GCC 13, Xtensa, optimising for size: it crashes on "+g" here.
@@ -2224,24 +2248,24 @@ int64_t __aeabi_uwrite8(int64_t value, void *address) {
         static inline T fmt##_from_bits(T bits) { \
             return bits; \
         }
-#else // FP_PASSED_AS_INT
+#else
 #   define FP_BITS(fmt, C, T) \
         FP_ABI static inline T fmt##_to_bits(C value) { \
             T bits; \
             \
             __builtin_memcpy(&bits, &value, sizeof(T)); \
-            __asm__ ("" : FP_HIDDEN(bits)); \
+            __asm__ volatile ("" : [bits] FP_HIDDEN(bits)); \
             return bits; \
         } \
         \
         FP_ABI static inline C fmt##_from_bits(T bits) { \
             C value; \
             \
-            __asm__ ("" : FP_HIDDEN(bits)); \
+            __asm__ volatile ("" : [bits] FP_HIDDEN(bits)); \
             __builtin_memcpy(&value, &bits, sizeof(T)); \
             return value; \
         }
-#endif // FP_PASSED_AS_INT
+#endif
 
 // A shift right that keeps in the low bit whether any bit was lost. A count
 // past F + 4 leaves no bit of a significand, which never reaches bit F + 5.
@@ -2377,7 +2401,12 @@ int64_t __aeabi_uwrite8(int64_t value, void *address) {
 
 #if LGRT_SOFT_FLOAT
 // These give the two halves of the product of two values of W bits.
-static inline void fp_wide_mul32(uint32_t a, uint32_t b, uint32_t *hi, uint32_t *lo) {
+static inline void fp_wide_mul32(
+    uint32_t a,
+    uint32_t b,
+    uint32_t *hi,
+    uint32_t *lo
+) {
     uint64_t product = (uint64_t)a * b;
 
     *hi = HIGH_32(product);
@@ -2801,7 +2830,7 @@ FP_TO_INT(sf, sf_value, uint32_t, 8, 23, ti, i128, u128, 128)
 FP_FROM_INT(sf, sf_value, uint32_t, 8, 23, ti, i128, u128, 128)
 #endif
 
-#endif // LGRT_SOFT_FLOAT
+#endif
 
 // The 64-bit format is double, or long double where double is narrower, as on
 // AVR from GCC 10 by default and SuperH with -m4-single-only. AVR has neither
@@ -2824,10 +2853,11 @@ FP_FROM_INT(sf, sf_value, uint32_t, 8, 23, ti, i128, u128, 128)
 #define QUAD_OWN_NAMES 1
 typedef long double quad_value;
 #elif !LGRT_SOFT_FLOAT
-// Workaround: GCC 4.9 to 16, 64-bit MIPS, -msingle-float: it moves long double
-// with instructions that the assembler rejects, so nothing can use the type.
 #elif defined(__mips_single_float) && LDBL_MANT_DIG == 113 && !defined(__clang__) \
    && (__GNUC__ >= 5 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 9))
+    // Workaround: GCC 4.9 to 16, 64-bit MIPS, -msingle-float: it moves long
+    // double with instructions that the assembler rejects, so nothing can use
+    // the type.
 #elif defined(__powerpc__)
 #if defined(__FLOAT128__)
 #define SOFT_QUAD 1
@@ -2848,7 +2878,7 @@ typedef long double quad_value;
    || (!defined(__clang__) && __GNUC__ < 5 && (defined(__i386__) || defined(__x86_64__)))
 #define SOFT_QUAD 1
 __extension__ typedef __float128 quad_value;
-#endif // ALPHA_QUAD
+#endif
 
 #if !defined(SOFT_QUAD)
 #   define SOFT_QUAD 0
@@ -2863,7 +2893,7 @@ __extension__ typedef __float128 quad_value;
 // when that is an infinity or a NaN. It comes as long double, or as __ibm128
 // next to a long double of IEEE quad.
 #if !SOFT_DOUBLE || !defined(__powerpc__)
-#define HAS_IBM_128 0
+#   define HAS_IBM_128 0
 #elif LDBL_MANT_DIG == 106
 #define HAS_IBM_128 1
 typedef long double ibm_value;
@@ -2873,7 +2903,7 @@ typedef long double ibm_value;
 #define HAS_IBM_128 1
 __extension__ typedef __ibm128 ibm_value;
 #else
-#define HAS_IBM_128 0
+#   define HAS_IBM_128 0
 #endif
 
 #define SOFT_WIDE (SOFT_QUAD || QUAD_OWN_NAMES || SOFT_XF)
@@ -2883,7 +2913,12 @@ __extension__ typedef __ibm128 ibm_value;
 // In 32-bit pieces, as 32-bit targets have no 128-bit type, and so that 64-bit
 // ones do not involve the routines for that type. Neither middle sum can
 // overflow, as (2^32 - 1)^2 + 2^32 - 1 < 2^64.
-static inline void fp_wide_mul64(uint64_t a, uint64_t b, uint64_t *hi, uint64_t *lo) {
+static inline void fp_wide_mul64(
+    uint64_t a,
+    uint64_t b,
+    uint64_t *hi,
+    uint64_t *lo
+) {
     uint32_t a0 = (uint32_t)a;
     uint32_t a1 = HIGH_32(a);
     uint32_t b0 = (uint32_t)b;
@@ -2933,9 +2968,9 @@ DF_TRUTH_ROUTINE(__gedf2, -1, >=)
 FP_COMPARE_ROUTINE(df, df_value, uint64_t, __cmpdf2, 1)
 FP_UNORD_ROUTINE(df, df_value, uint64_t, 11, 52)
 
-#else // defined(__AVR__) && defined(__WITH_DOUBLE_COMPARISON__) && __WITH_DOUBLE_COMPARISON__ == 2
+#else
 FP_COMPARE_ROUTINES(df, df_value, uint64_t, 11, 52)
-#endif // defined(__AVR__) && defined(__WITH_DOUBLE_COMPARISON__) && __WITH_DOUBLE_COMPARISON__ == 2
+#endif
 
 FP_TO_INT(df, df_value, uint64_t, 11, 52, si, int32_t, uint32_t, 32)
 FP_TO_INT(df, df_value, uint64_t, 11, 52, di, int64_t, uint64_t, 64)
@@ -2949,7 +2984,7 @@ FP_TO_INT(df, df_value, uint64_t, 11, 52, ti, i128, u128, 128)
 FP_FROM_INT(df, df_value, uint64_t, 11, 52, ti, i128, u128, 128)
 #endif
 
-#endif // SOFT_DOUBLE
+#endif
 
 #if SOFT_WIDE
 
@@ -3057,7 +3092,12 @@ WIDE_HELPER struct wide wide_sticky_shift(struct wide sig, unsigned int n) {
 }
 
 // The two halves of a product, from those of the words.
-WIDE_HELPER void wide_mul(struct wide a, struct wide b, struct wide *hi, struct wide *lo) {
+WIDE_HELPER void wide_mul(
+    struct wide a,
+    struct wide b,
+    struct wide *hi,
+    struct wide *lo
+) {
     struct wide low_low;
     struct wide low_high;
     struct wide high_low;
@@ -3078,25 +3118,40 @@ WIDE_HELPER void wide_mul(struct wide a, struct wide b, struct wide *hi, struct 
 }
 
 #define WIDE_SIGN ((uint64_t)1 << 63)
-#define WIDE_MAGNITUDE(a) wide_make((a).high & (WIDE_SIGN - 1), (a).low)
 #define WIDE_INT_BIT(F) wide_shl(wide_make(0, 1), (F))
 #define WIDE_BIAS(M) ((M) / 2)
 #define WIDE_INF(M, F) wide_shl(wide_make(0, (M)), (F))
-#define WIDE_NAN(M, F) wide_or(WIDE_INF(M, F), WIDE_QUIET(WIDE_INT_BIT((F) - 1)))
+
+WIDE_HELPER struct wide wide_magnitude(struct wide a) {
+    return wide_make(a.high & (WIDE_SIGN - 1), a.low);
+}
+
+// The default NaN, its fraction set from the quiet bit as FP_NAN has it, but
+// for the 96-bit format of m68k, where the FPU and compilers set all its bits.
+WIDE_HELPER struct wide wide_nan(uint64_t m, unsigned int f) {
+    struct wide quiet = WIDE_INT_BIT(f - 1);
+
+#if NAN_QUIET_CLEAR
+    quiet = wide_sub(quiet, wide_make(0, 1));
+#elif defined(__m68k__)
+    quiet = wide_or(quiet, wide_sub(quiet, wide_make(0, 1)));
+#endif
+    return wide_or(WIDE_INF(m, f), quiet);
+}
 
 #define WIDE_BITS(fmt, C) \
     FP_ABI static inline struct wide fmt##_to_bits(C value) { \
         struct wide bits; \
         \
         __builtin_memcpy(&bits, &value, sizeof(struct wide)); \
-        __asm__ ("" : FP_HIDDEN(bits.high), FP_HIDDEN(bits.low)); \
+        __asm__ volatile ("" : [high] FP_HIDDEN(bits.high), [low] FP_HIDDEN(bits.low)); \
         return bits; \
     } \
     \
     FP_ABI static inline C fmt##_from_bits(struct wide bits) { \
         C value; \
         \
-        __asm__ ("" : FP_HIDDEN(bits.high), FP_HIDDEN(bits.low)); \
+        __asm__ volatile ("" : [high] FP_HIDDEN(bits.high), [low] FP_HIDDEN(bits.low)); \
         __builtin_memcpy(&value, &bits, sizeof(struct wide)); \
         return value; \
     }
@@ -3129,8 +3184,8 @@ WIDE_HELPER void wide_mul(struct wide a, struct wide b, struct wide *hi, struct 
         uint64_t sign = WIDE_SIGN; \
         struct wide inf = WIDE_INF(M, F); \
         struct wide int_bit = WIDE_INT_BIT(F); \
-        struct wide magnitude_a = WIDE_MAGNITUDE(a); \
-        struct wide magnitude_b = WIDE_MAGNITUDE(b); \
+        struct wide magnitude_a = wide_magnitude(a); \
+        struct wide magnitude_b = wide_magnitude(b); \
         bool swapped = wide_lt(magnitude_a, magnitude_b); \
         struct wide big = swapped ? b : a; \
         struct wide magnitude = swapped ? magnitude_b : magnitude_a; \
@@ -3143,7 +3198,7 @@ WIDE_HELPER void wide_mul(struct wide a, struct wide b, struct wide *hi, struct 
         \
         if (!wide_lt(magnitude, inf)) { \
             if (wide_lt(inf, magnitude) || (wide_eq(other, inf) && subtract)) { \
-                return WIDE_NAN(M, F); \
+                return wide_nan(M, F); \
             } \
             return big; \
         } \
@@ -3213,8 +3268,8 @@ WIDE_HELPER void wide_mul(struct wide a, struct wide b, struct wide *hi, struct 
 #define WIDE_MUL(fmt, M, F) \
     WIDE_HELPER struct wide fmt##_mul(struct wide a, struct wide b) { \
         uint64_t sign = (a.high ^ b.high) & WIDE_SIGN; \
-        struct wide magnitude_a = WIDE_MAGNITUDE(a); \
-        struct wide magnitude_b = WIDE_MAGNITUDE(b); \
+        struct wide magnitude_a = wide_magnitude(a); \
+        struct wide magnitude_b = wide_magnitude(b); \
         int kind_a = fmt##_kind(magnitude_a); \
         int kind_b = fmt##_kind(magnitude_b); \
         struct wide bits = wide_make(sign, 0); \
@@ -3228,11 +3283,11 @@ WIDE_HELPER void wide_mul(struct wide a, struct wide b, struct wide *hi, struct 
         unsigned int e; \
         \
         if (kind_a == FP_NOT_A_NUMBER || kind_b == FP_NOT_A_NUMBER) { \
-            return WIDE_NAN(M, F); \
+            return wide_nan(M, F); \
         } \
         if (kind_a == FP_INFINITE || kind_b == FP_INFINITE) { \
             if (kind_a == FP_ZERO || kind_b == FP_ZERO) { \
-                return WIDE_NAN(M, F); \
+                return wide_nan(M, F); \
             } \
             return wide_or(bits, WIDE_INF(M, F)); \
         } \
@@ -3256,8 +3311,8 @@ WIDE_HELPER void wide_mul(struct wide a, struct wide b, struct wide *hi, struct 
 #define WIDE_DIV(fmt, M, F) \
     WIDE_HELPER struct wide fmt##_div(struct wide a, struct wide b) { \
         uint64_t sign = (a.high ^ b.high) & WIDE_SIGN; \
-        struct wide magnitude_a = WIDE_MAGNITUDE(a); \
-        struct wide magnitude_b = WIDE_MAGNITUDE(b); \
+        struct wide magnitude_a = wide_magnitude(a); \
+        struct wide magnitude_b = wide_magnitude(b); \
         int kind_a = fmt##_kind(magnitude_a); \
         int kind_b = fmt##_kind(magnitude_b); \
         struct wide bits = wide_make(sign, 0); \
@@ -3270,7 +3325,7 @@ WIDE_HELPER void wide_mul(struct wide a, struct wide b, struct wide *hi, struct 
         \
         if (kind_a == FP_NOT_A_NUMBER || kind_b == FP_NOT_A_NUMBER \
          || (kind_a == kind_b && kind_a != FP_FINITE)) { \
-            return WIDE_NAN(M, F); \
+            return wide_nan(M, F); \
         } \
         if (kind_a == FP_INFINITE || kind_b == FP_ZERO) { \
             return wide_or(bits, WIDE_INF(M, F)); \
@@ -3301,8 +3356,8 @@ WIDE_HELPER void wide_mul(struct wide a, struct wide b, struct wide *hi, struct 
     static inline int fmt##_compare(struct wide a, struct wide b, int unordered) { \
         uint64_t sign = WIDE_SIGN; \
         struct wide inf = WIDE_INF(M, F); \
-        struct wide magnitude_a = WIDE_MAGNITUDE(a); \
-        struct wide magnitude_b = WIDE_MAGNITUDE(b); \
+        struct wide magnitude_a = wide_magnitude(a); \
+        struct wide magnitude_b = wide_magnitude(b); \
         struct wide either = wide_or(magnitude_a, magnitude_b); \
         bool negative = (a.high & sign) != 0; \
         \
@@ -3364,7 +3419,7 @@ WIDE_HELPER void wide_mul(struct wide a, struct wide b, struct wide *hi, struct 
         struct wide y = fmt##_to_bits(b); \
         struct wide inf = WIDE_INF(M, F); \
         \
-        return wide_lt(inf, WIDE_MAGNITUDE(x)) || wide_lt(inf, WIDE_MAGNITUDE(y)); \
+        return wide_lt(inf, wide_magnitude(x)) || wide_lt(inf, wide_magnitude(y)); \
     }
 
 #define WIDE_CORE(fmt, M, F) \
@@ -3388,7 +3443,7 @@ WIDE_HELPER void wide_mul(struct wide a, struct wide b, struct wide *hi, struct 
 // integer is cast to the unsigned type.
 #define WIDE_TO_INT_BITS(fmt, M, F, mode, I, U, iw) \
     WIDE_HELPER U fmt##_fix_##mode(struct wide a, U limit) { \
-        struct wide magnitude = WIDE_MAGNITUDE(a); \
+        struct wide magnitude = wide_magnitude(a); \
         struct wide sig = wide_or(wide_low_bits(magnitude, (F)), WIDE_INT_BIT(F)); \
         unsigned int e = wide_exponent(magnitude, (F)); \
         U value; \
@@ -3484,7 +3539,7 @@ static inline u128 wide_to_u128(struct wide a) {
 // top of what the macros above do, on two words rather than on the type.
 #define WIDE_TO_TI_BITS(fmt, M, F) \
     static inline struct wide fmt##_fix_ti(struct wide a, struct wide limit) { \
-        struct wide magnitude = WIDE_MAGNITUDE(a); \
+        struct wide magnitude = wide_magnitude(a); \
         struct wide sig = wide_or(wide_low_bits(magnitude, (F)), WIDE_INT_BIT(F)); \
         unsigned int e = wide_exponent(magnitude, (F)); \
         struct wide value; \
@@ -3582,15 +3637,15 @@ static inline u128 wide_to_u128(struct wide a) {
         FP_ABI quad_value __floatunti##fmt(quad_value i) { \
             return fmt##_from_bits(fmt##_float_ti(0, fmt##_to_bits(i))); \
         }
-#else // defined(__clang__) && __clang_major__ < 22 && defined(__mips64) && !defined(__mips_soft_float)
+#else
 #   define QUAD_TI_ROUTINES(fmt) \
         WIDE_TO_TI(fmt, quad_value, 32767, 112) \
         WIDE_FROM_TI(fmt, quad_value, 32767, 112)
-#endif // defined(__clang__) && __clang_major__ < 22 && defined(__mips64) && !defined(__mips_soft_float)
+#endif
 
-#else // HAS_INT128
-#define QUAD_TI_ROUTINES(fmt)
-#endif // HAS_INT128
+#else
+#   define QUAD_TI_ROUTINES(fmt)
+#endif
 
 // Conversions between a format of the core above, with the _a parameters, and
 // one of this core, with the _b ones, as FP_EXTEND does them.
@@ -3602,7 +3657,7 @@ static inline u128 wide_to_u128(struct wide a) {
         unsigned int e; \
         \
         if (magnitude > FP_INF(t_a, e_a, f_a)) { \
-            return WIDE_NAN(m_b, f_b); \
+            return wide_nan(m_b, f_b); \
         } \
         if (magnitude == FP_INF(t_a, e_a, f_a)) { \
             bits = WIDE_INF(m_b, f_b); \
@@ -3628,7 +3683,7 @@ static inline u128 wide_to_u128(struct wide a) {
 
 #define WIDE_TRUNC_BITS(fmt_a, t_a, e_a, f_a, fmt_b, m_b, f_b) \
     static inline t_a fmt_b##_to_##fmt_a(struct wide x) { \
-        struct wide magnitude = WIDE_MAGNITUDE(x); \
+        struct wide magnitude = wide_magnitude(x); \
         struct wide inf = WIDE_INF(m_b, f_b); \
         t_a sign = (x.high & WIDE_SIGN) != 0 ? FP_SIGN(t_a, e_a, f_a) : 0; \
         struct wide sig = wide_low_bits(magnitude, (f_b)); \
@@ -3700,7 +3755,7 @@ FP_ALIAS(quad_value, __floatuntikf_sw, "__floatuntikf", (u128 a))
 
 ibm_value __extendkftf2(quad_value a) {
     struct wide x = kf_to_bits(a);
-    uint64_t parts[2] = { kf_to_df(x), 0 };
+    uint64_t parts[] = { kf_to_df(x), 0 };
     uint64_t mask = FP_SIGN(uint64_t, 11, 52) - 1;
     ibm_value value;
 
@@ -3727,9 +3782,9 @@ quad_value __trunctfkf2(ibm_value a) {
     return kf_from_bits(high);
 }
 
-#endif // HAS_IBM_128
+#endif
 
-#else // defined(__powerpc__) && (defined(__FLOAT128__) || defined(__VSX__) || defined(__clang__))
+#else
 
 QUAD_ROUTINES(tf)
 
@@ -3763,9 +3818,9 @@ FP_ALIAS(df_value, _q_qtod, "__trunctfdf2", (quad_value a))
 FP_ALIAS(quad_value, _q_stoq, "__extendsftf2", (sf_value a))
 FP_ALIAS(quad_value, _q_dtoq, "__extenddftf2", (df_value a))
 
-#endif // defined(__powerpc__)
+#endif
 
-#endif // defined(__powerpc__) && (defined(__FLOAT128__) || defined(__VSX__) || defined(__clang__))
+#endif
 
 #elif QUAD_OWN_NAMES
 
@@ -3901,37 +3956,35 @@ typedef quad_value quad_place __attribute__((__aligned__(8)));
         return (value); \
     }
 
-#else // TF_IN_REGISTERS
+#else
+#   define TF_BINARY(name, value) \
+        quad_value name(quad_value a, quad_value b) { \
+            struct wide x = tf_to_bits(a); \
+            struct wide y = tf_to_bits(b); \
+            \
+            return tf_from_bits(value); \
+        }
 
-#define TF_BINARY(name, value) \
-    quad_value name(quad_value a, quad_value b) { \
-        struct wide x = tf_to_bits(a); \
-        struct wide y = tf_to_bits(b); \
-        \
-        return tf_from_bits(value); \
-    }
+#   define TF_RELATION(name, value) \
+        fp_cmp name(quad_value a, quad_value b) { \
+            struct wide x = tf_to_bits(a); \
+            struct wide y = tf_to_bits(b); \
+            \
+            return (value); \
+        }
 
-#define TF_RELATION(name, value) \
-    fp_cmp name(quad_value a, quad_value b) { \
-        struct wide x = tf_to_bits(a); \
-        struct wide y = tf_to_bits(b); \
-        \
-        return (value); \
-    }
+#   define TF_FROM(name, P, value) \
+        quad_value name(P i) { \
+            return tf_from_bits(value); \
+        }
 
-#define TF_FROM(name, P, value) \
-    quad_value name(P i) { \
-        return tf_from_bits(value); \
-    }
-
-#define TF_TO(name, R, value) \
-    R name(quad_value a) { \
-        struct wide x = tf_to_bits(a); \
-        \
-        return (value); \
-    }
-
-#endif // TF_IN_REGISTERS
+#   define TF_TO(name, R, value) \
+        R name(quad_value a) { \
+            struct wide x = tf_to_bits(a); \
+            \
+            return (value); \
+        }
+#endif
 
 #define TF_EQUAL (tf_compare(x, y, 1) == 0)
 #define TF_NOT_EQUAL (tf_compare(x, y, 1) != 0)
@@ -3950,7 +4003,13 @@ typedef quad_value quad_place __attribute__((__aligned__(8)));
 WIDE_HELPER int tf_order(struct wide a, struct wide b) {
     int order = tf_compare(a, b, 2);
 
-    return order < 0 ? 1 : order == 0 ? 0 : order + 1;
+    if (order < 0) {
+        return 1;
+    }
+    if (order == 0) {
+        return 0;
+    }
+    return order + 1;
 }
 
 // One bit of the root at a time, for a value of m * 2^e with e even, keeping m
@@ -3958,7 +4017,7 @@ WIDE_HELPER int tf_order(struct wide a, struct wide b) {
 // have 114 bits below the point, and r at most 4 above it. The sticky bit
 // comes from r, so the result is correctly rounded.
 WIDE_HELPER struct wide tf_sqrt(struct wide a) {
-    struct wide magnitude = WIDE_MAGNITUDE(a);
+    struct wide magnitude = wide_magnitude(a);
     int kind = tf_kind(magnitude);
     struct wide root = WIDE_INT_BIT(114);
     struct wide rem;
@@ -3969,7 +4028,7 @@ WIDE_HELPER struct wide tf_sqrt(struct wide a) {
         return a;
     }
     if (kind == FP_NOT_A_NUMBER || (a.high & WIDE_SIGN) != 0) {
-        return WIDE_NAN(32767, 112);
+        return wide_nan(32767, 112);
     }
     if (kind == FP_INFINITE) {
         return a;
@@ -4089,7 +4148,7 @@ void _Qp_sqrt(quad_place *r, const quad_place *a) {
     *r = tf_from_bits(tf_sqrt(tf_to_bits(*a)));
 }
 
-#else // TF_IN_REGISTERS
+#else
 
 TF_BINARY(__addtf3, tf_add(x, y))
 TF_BINARY(__subtf3, tf_sub(x, y))
@@ -4129,7 +4188,7 @@ TF_TO(__fixunstfsi, uint32_t, tf_to_unssi(x))
 TF_TO(__fixtfdi, int64_t, tf_to_di(x))
 TF_TO(__fixunstfdi, uint64_t, tf_to_unsdi(x))
 
-#endif // TF_IN_REGISTERS
+#endif
 
 #elif defined(__alpha__)
 
@@ -4148,7 +4207,7 @@ TF_TO(__fixunstfdi, uint64_t, tf_to_unsdi(x))
     register uint64_t OTS_RETURN_QUAD_low __asm__ ("$16") = OTS_RETURN_QUAD_value.low; \
     register uint64_t OTS_RETURN_QUAD_high __asm__ ("$17") = OTS_RETURN_QUAD_value.high; \
     \
-    __asm__ volatile ("" :: "r"(OTS_RETURN_QUAD_low), "r"(OTS_RETURN_QUAD_high)); \
+    __asm__ volatile ("" :: [low] "r"(OTS_RETURN_QUAD_low), [high] "r"(OTS_RETURN_QUAD_high)); \
 } while (0)
 
 #define OTS_ARITHMETIC(name, value) \
@@ -4177,7 +4236,7 @@ void _OtsCvtQUX(uint64_t i) {
 void _OtsConvertFloatTX(void) {
     uint64_t bits;
 
-    __asm__ volatile ("stt $f16, %0" : "=m"(bits));
+    __asm__ volatile ("stt $f16, %[bits]" : [bits] "=m"(bits));
     OTS_RETURN_QUAD(tf_from_df(bits));
 }
 
@@ -4186,7 +4245,7 @@ void _OtsConvertFloatTX(void) {
 uint64_t _OtsConvertFloatXT(uint64_t low, uint64_t high) {
     uint64_t bits = tf_to_df(wide_make(high, low));
 
-    __asm__ volatile ("ldt $f0, %0" :: "m"(bits));
+    __asm__ volatile ("ldt $f0, %[bits]" :: [bits] "m"(bits));
     return bits;
 }
 
@@ -4202,7 +4261,7 @@ WIDE_TRUNC_BITS(sf, uint32_t, 8, 23, tf, 32767, 112)
 int32_t __trunctfsf2(const quad_value *a) {
     int32_t bits = (int32_t)tf_to_sf(tf_to_bits(*a));
 
-    __asm__ volatile ("lds $f0, %0" :: "m"(bits));
+    __asm__ volatile ("lds $f0, %[bits]" :: [bits] "m"(bits));
     return bits;
 }
 
@@ -4234,9 +4293,9 @@ OTS_RELATION(_OtsLeqX, <=)
 OTS_RELATION(_OtsGtrX, >)
 OTS_RELATION(_OtsGeqX, >=)
 
-#endif // defined(__sparc__)
+#endif
 
-#endif // SOFT_QUAD
+#endif
 
 #if SOFT_XF
 
@@ -4309,12 +4368,12 @@ static inline xf_value xf_from_bits(struct wide bits) {
     words[0] = ((uint32_t)(bits.high >> 63) << 31) | ((uint32_t)field << 16);
     words[1] = HIGH_32(sig);
     words[2] = (uint32_t)sig;
-    __asm__ ("" : "+g"(words[0]), "+g"(words[1]), "+g"(words[2]));
+    __asm__ volatile ("" : [word0] "+g"(words[0]), [word1] "+g"(words[1]), [word2] "+g"(words[2]));
     __builtin_memcpy(&value, words, sizeof(words));
     return value;
 }
 
-#else // defined(__m68k__)
+#else
 
 // A value has its significand first, then its sign and exponent field, in 16
 // bits, then padding up to the size of the type. The 387 and later read a
@@ -4351,12 +4410,12 @@ static inline struct wide xf_to_bits(xf_argument value) {
     uint64_t field;
 
     __builtin_memcpy(&raw, &value, sizeof(xf_argument));
-    __asm__ ("" : "+g"(raw.high), "+g"(raw.low));
+    __asm__ volatile ("" : [high] "+g"(raw.high), [low] "+g"(raw.low));
     field = raw.high & 0x7fff;
     if (field == 0 && raw.low >= XF_INT_BIT) {
         field = 1;
     } else if (field != 0 && raw.low < XF_INT_BIT) {
-        return WIDE_NAN(XF_EXP_MAX, 63);
+        return wide_nan(XF_EXP_MAX, 63);
     }
     return wide_make(
         ((raw.high & 0x8000) << 48) | (field >> 1), (field << 63) | (raw.low & (XF_INT_BIT - 1))
@@ -4378,7 +4437,7 @@ static inline struct wide xf_encode(struct wide bits) {
 static inline void xf_return(struct wide bits) {
     struct wide raw = xf_encode(bits);
 
-    __asm__ ("fldt %0" :: "m"(raw));
+    __asm__ volatile ("fldt %[raw]" :: [raw] "m"(raw));
 }
 
 // x86-64 cannot return long double with x87 off. Passing it still works, in
@@ -4392,16 +4451,16 @@ static inline xf_value xf_from_bits(struct wide bits) {
     struct wide raw = xf_encode(bits);
     xf_value value;
 
-    __asm__ ("" : "+g"(raw.high), "+g"(raw.low));
+    __asm__ volatile ("" : [high] "+g"(raw.high), [low] "+g"(raw.low));
     __builtin_memcpy(&value, &raw, sizeof(xf_value));
     return value;
 }
 
 #define XF_RETURNED 1
 
-#endif // defined(__clang__)
+#endif
 
-#endif // defined(__m68k__)
+#endif
 
 #if !defined(XF_RETURNED)
 #   define XF_RETURNED 0
@@ -4440,7 +4499,7 @@ void __floatuntixf(u128 i) {
 
 #endif
 
-#endif // XF_RETURNED
+#endif
 
 #if !defined(__clang__) || defined(__m68k__)
 
@@ -4465,10 +4524,10 @@ WIDE_TO_TI(xf, XF_PARAMETER, XF_EXP_MAX, 63)
 
 quad_value __extendxftf2(XF_PARAMETER a) {
     struct wide x = xf_to_bits(a);
-    struct wide magnitude = WIDE_MAGNITUDE(x);
+    struct wide magnitude = wide_magnitude(x);
 
     if (wide_lt(WIDE_INF(XF_EXP_MAX, 63), magnitude)) {
-        return tf_from_bits(WIDE_NAN(32767, 112));
+        return tf_from_bits(wide_nan(32767, 112));
     }
     magnitude = wide_shl(magnitude, 112 - 63);
     magnitude.high |= x.high & WIDE_SIGN;
@@ -4478,13 +4537,13 @@ quad_value __extendxftf2(XF_PARAMETER a) {
 #if XF_RETURNED || defined(__clang__)
 
 static inline struct wide xf_from_tf(struct wide x) {
-    struct wide magnitude = WIDE_MAGNITUDE(x);
+    struct wide magnitude = wide_magnitude(x);
     struct wide sig = wide_low_bits(magnitude, 112);
     struct wide bits = WIDE_INF(XF_EXP_MAX, 63);
     unsigned int e = wide_exponent(magnitude, 112);
 
     if (wide_lt(WIDE_INF(32767, 112), magnitude)) {
-        return WIDE_NAN(XF_EXP_MAX, 63);
+        return wide_nan(XF_EXP_MAX, 63);
     }
     if (wide_eq(magnitude, WIDE_INF(32767, 112))) {
         bits.high |= x.high & WIDE_SIGN;
@@ -4508,13 +4567,13 @@ xf_value __trunctfxf2(quad_value a) {
 }
 #endif
 
-#endif // XF_RETURNED || defined(__clang__)
+#endif
 
-#endif // SOFT_QUAD && (defined(__i386__) || defined(__x86_64__))
+#endif
 
-#endif // SOFT_XF
+#endif
 
-#endif // SOFT_WIDE
+#endif
 
 #if defined(__ARM_EABI__)
 
@@ -4526,7 +4585,7 @@ xf_value __trunctfxf2(quad_value a) {
     }
 
 #if defined(__ARM_FEATURE_PAC_DEFAULT)
-// r12 holds the authentication code of lr, so it is saved with lr.
+    // r12 holds the authentication code of lr, so it is saved with lr.
 #   if defined(__ARM_FEATURE_BTI_DEFAULT)
 #       define AEABI_FLAGS_ENTRY \
             "pacbti r12, lr, sp\n\t" \
@@ -4540,12 +4599,12 @@ xf_value __trunctfxf2(quad_value a) {
         "pop {r2, r3, r12, lr}\n\t" \
         "aut r12, lr, sp\n\t" \
         "bx lr\n\t"
-#else // defined(__ARM_FEATURE_PAC_DEFAULT)
+#else
 #   define AEABI_FLAGS_ENTRY \
         ASM_BTI \
         "push {r4, lr}\n\t"
 #   if THUMB1 && ARM_V4T
-// Thumb-1 cannot pop into lr, and r0 to r3 hold the results.
+        // Thumb-1 cannot pop into lr, and r0 to r3 hold the results.
 #       define AEABI_FLAGS_EXIT \
             "ldr r2, [sp, #12]\n\t" \
             "mov lr, r2\n\t" \
@@ -4559,7 +4618,7 @@ xf_value __trunctfxf2(quad_value a) {
 #   else
 #       define AEABI_FLAGS_EXIT "pop {r2, r3, r4, pc}\n\t"
 #   endif
-#endif // defined(__ARM_FEATURE_PAC_DEFAULT)
+#endif
 
 // These return in the flags and keep every register but ip and lr, so they
 // save the argument registers around the comparison, with its -1, 0, or 1. One
@@ -4640,7 +4699,7 @@ AEABI_ROUTINES(
 FP_ALIAS(uint64_t, __aeabi_f2d, "__extendsfdf2", (uint32_t a))
 FP_ALIAS(uint32_t, __aeabi_d2f, "__truncdfsf2", (uint64_t a))
 
-#endif // defined(__ARM_EABI__)
+#endif
 
 #if defined(__hexagon__)
 
@@ -4709,7 +4768,7 @@ FP_ALIAS(double, __hexagon_fast_divdf3, "__divdf3", (double a, double b))
 FP_ALIAS(float, __hexagon_fast_divsf3, "__divsf3", (float a, float b))
 FP_ALIAS(float, __hexagon_fast2_sqrtf, "__hexagon_sqrtf", (float a))
 
-#endif // defined(__hexagon__)
+#endif
 
 #if defined(__mips__) && defined(__mips_hard_float) && defined(_ABIO32) && _MIPS_SIM == _ABIO32 \
  && !defined(__mips_micromips) && !(defined(__mips_isa_rev) && __mips_isa_rev >= 6)
@@ -4774,15 +4833,15 @@ MIPS16_ROUTINES(sf, sf_value, uint32_t, 8, 23)
 // registers. The frame is their own, as their callers may have none to spare.
 #define MIPS16_STUB(name, body) \
     __asm__ ( \
-        ".pushsection .text." name ",\"ax\",@progbits\n\t" \
+        ".pushsection .text." name ",\"ax\",%progbits\n\t" \
         ".set push\n\t" \
         ".set nomips16\n\t" \
         ".set reorder\n\t" \
         ".set macro\n\t" \
-        ".p2align 2\n\t" \
+        ".balign 4\n\t" \
         ".globl " name "\n\t" \
         ".hidden " name "\n\t" \
-        ".type " name ", @function\n\t" \
+        ".type " name ", %function\n\t" \
         name ":\n\t" \
         body \
         ".size " name ", . - " name "\n\t" \
@@ -4926,9 +4985,9 @@ MIPS16_CALLS_OF_DOUBLES("sc", MIPS16_RETURN_SC)
 MIPS16_CALLS_OF_DOUBLES("df", MIPS16_RETURN_DF)
 MIPS16_CALLS_OF_DOUBLES("dc", MIPS16_RETURN_DC)
 
-#endif // !defined(__mips_single_float)
+#endif
 
-#endif // defined(__mips__) && defined(__mips_hard_float) && defined(_ABIO32) && _MIPS_SIM == _ABIO32 && !defined(__mips_micromips) && !(defined(__mips_isa_rev) && __mips_isa_rev >= 6)
+#endif
 
 #if LGRT_SOFT_FLOAT
 
@@ -4946,9 +5005,9 @@ MIPS16_CALLS_OF_DOUBLES("dc", MIPS16_RETURN_DC)
 // without Zfhmin from 16: it passes _Float16 in floating-point registers in C
 // and to __mulhc3 and __divhc3, but half in integer registers to the library
 // calls for its conversions.
-#if defined(__clang__) && __clang_major__ < 17 && defined(__riscv) \
- && !defined(__riscv_float_abi_soft) && !defined(__riscv_zfh) \
- && (!defined(__riscv_zfhmin) || __clang_major__ < 16)
+#if defined(__clang__) && __clang_major__ < 17 \
+ && defined(__riscv) && !defined(__riscv_float_abi_soft) \
+ && !defined(__riscv_zfh) && (!defined(__riscv_zfhmin) || __clang_major__ < 16)
 #   define HF_CONVERSIONS_AS_INT 1
 #else
 #   define HF_CONVERSIONS_AS_INT 0
@@ -4972,9 +5031,11 @@ typedef uint16_t hf_register;
 #   define HF_SOFT_RESULT_AS_INT 0
 #endif
 
-#if defined(__FLT16_MANT_DIG__) && (!defined(__arm__) || defined(__clang__)) \
+#if defined(__FLT16_MANT_DIG__) \
+ && (!defined(__arm__) || defined(__clang__)) \
  && (defined(__SSE2__) || (!defined(__i386__) && !defined(__x86_64__))) \
- && (!defined(__clang__) || __clang_major__ >= 9) && !HF_CONVERSIONS_AS_INT
+ && (!defined(__clang__) || __clang_major__ >= 9) \
+ && !HF_CONVERSIONS_AS_INT
 #define SOFT_HF 1
 #define HF_PASSED_AS_INT 0
 __extension__ typedef _Float16 hf_value;
@@ -4983,8 +5044,8 @@ __extension__ typedef _Float16 hf_value;
 #define HF_PASSED_AS_INT 1
 typedef hf_register hf_value;
 #else
-#define SOFT_HF 0
-#define HF_PASSED_AS_INT 0
+#   define SOFT_HF 0
+#   define HF_PASSED_AS_INT 0
 #endif
 
 #if !HF_PASSED_AS_INT
@@ -4994,7 +5055,7 @@ typedef hf_register hf_value;
             uint16_t bits; \
             \
             __builtin_memcpy(&bits, &value, sizeof(uint16_t)); \
-            __asm__ ("" : "+g"(bits)); \
+            __asm__ volatile ("" : [bits] "+g"(bits)); \
             return bits; \
         } \
         \
@@ -5002,11 +5063,11 @@ typedef hf_register hf_value;
             uint16_t narrow = (uint16_t)bits; \
             C value; \
             \
-            __asm__ ("" : "+g"(narrow)); \
+            __asm__ volatile ("" : [narrow] "+g"(narrow)); \
             __builtin_memcpy(&value, &narrow, sizeof(uint16_t)); \
             return value; \
         }
-#else // !HF_PASSED_AS_INT
+#else
 #   define FP16_HELPER __attribute__((__unused__)) static inline
 #   define FP16_BITS(fmt, C) \
         FP16_HELPER uint32_t fmt##_to_bits(C value) { \
@@ -5016,7 +5077,7 @@ typedef hf_register hf_value;
         FP16_HELPER C fmt##_from_bits(uint32_t bits) { \
             return (C)bits; \
         }
-#endif // !HF_PASSED_AS_INT
+#endif
 
 #if defined(__arm__) || SOFT_HF
 FP_STICKY_SHIFT(hf, uint32_t, 10)
@@ -5170,7 +5231,7 @@ hf_value __truncsfbf2(float a) {
     uint32_t bits;
 
     __builtin_memcpy(&bits, &a, sizeof(uint32_t));
-    __asm__ ("" : "+g"(bits));
+    __asm__ volatile ("" : [bits] "+g"(bits));
     return bf_from_bits(sf_to_bf(bits));
 }
 
@@ -5178,14 +5239,14 @@ hf_value __truncdfbf2(double a) {
     uint64_t bits;
 
     __builtin_memcpy(&bits, &a, sizeof(uint64_t));
-    __asm__ ("" : "+g"(bits));
+    __asm__ volatile ("" : [bits] "+g"(bits));
     return bf_from_bits(df_to_bf(bits));
 }
 
 FP_TO_INT(hf, hf_value, uint32_t, 5, 10, di, int64_t, uint64_t, 64)
 FP_FROM_INT(hf, hf_value, uint32_t, 5, 10, di, int64_t, uint64_t, 64)
 
-#endif // defined(__clang__)
+#endif
 
 #elif SOFT_HF
 
@@ -5210,9 +5271,9 @@ __attribute__((__optnone__, __noinline__)) FP_ABI sf_value __extendhfsf2(struct 
     __builtin_memcpy(&bits, &a, sizeof(uint16_t));
     return sf_from_bits(sf_from_hf(bits));
 }
-#else // defined(__clang__) && __clang_major__ == 21 && defined(__s390x__)
+#else
 FP_EXTEND(hf, hf_value, uint32_t, 5, 10, sf, sf_value, uint32_t, 8, 23)
-#endif // defined(__clang__) && __clang_major__ == 21 && defined(__s390x__)
+#endif
 FP_TRUNC(hf, hf_value, uint32_t, 5, 10, sf, sf_value, uint32_t, 8, 23)
 
 // Older releases of Clang call these for __fp16, with half in an integer
@@ -5252,7 +5313,7 @@ WIDE_EXTEND(hf, hf_value, uint32_t, 5, 10, tf, quad_value, 32767, 112)
 WIDE_TRUNC_BITS(hf, uint32_t, 5, 10, tf, 32767, 112)
 
 hf_value __trunctfhf2(uint64_t first, uint64_t second) {
-    uint64_t words[2] = { first, second };
+    uint64_t words[] = { first, second };
     struct wide x;
 
     __builtin_memcpy(&x, words, sizeof(words));
@@ -5267,11 +5328,11 @@ uint16_t __trunctfhf2(quad_value a) {
     return (uint16_t)tf_to_hf(tf_to_bits(a));
 }
 
-#else // defined(__clang__) && __clang_major__ < 22 && defined(__mips64) && !defined(__mips_soft_float)
+#else
 WIDE_TRUNC(hf, hf_value, uint32_t, 5, 10, tf, quad_value, 32767, 112)
-#endif // defined(__clang__) && __clang_major__ < 22 && defined(__mips64) && !defined(__mips_soft_float)
+#endif
 
-#else // (SOFT_QUAD || (QUAD_OWN_NAMES && HAS_INT128)) && !defined(__powerpc__)
+#else
 
 #define FP16_QUAD 0
 
@@ -5283,7 +5344,7 @@ TF_TO(__trunctfhf2, hf_value, hf_from_bits(tf_to_hf(x)))
 WIDE_TRUNC(hf, hf_value, uint32_t, 5, 10, tf, quad_value, 32767, 112)
 #endif
 
-#endif // (SOFT_QUAD || (QUAD_OWN_NAMES && HAS_INT128)) && !defined(__powerpc__)
+#endif
 
 #if defined(__i386__) || defined(__x86_64__)
 
@@ -5335,7 +5396,7 @@ FP16_HELPER uint32_t bf_to_bits(float value) {
     uint32_t image;
 
     __builtin_memcpy(&image, &value, sizeof(uint32_t));
-    __asm__ ("" : "+g"(image));
+    __asm__ volatile ("" : [image] "+g"(image));
     return (uint16_t)image;
 }
 
@@ -5343,15 +5404,15 @@ FP16_HELPER float bf_from_bits(uint32_t bits) {
     uint32_t image = (uint16_t)bits;
     float value;
 
-    __asm__ ("" : "+g"(image));
+    __asm__ volatile ("" : [image] "+g"(image));
     __builtin_memcpy(&value, &image, sizeof(uint32_t));
     return value;
 }
-#else // defined(__clang__) && defined(__i386__) && __clang_major__ == 17
+#else
 typedef hf_value bf_value;
 
 FP16_BITS(bf, bf_value)
-#endif // defined(__clang__) && defined(__i386__) && __clang_major__ == 17
+#endif
 
 #define SOFT_BF 1
 
@@ -5415,13 +5476,13 @@ FP_ABI bf_value __trunchfbf2(hf_value a) {
 FP_ALIAS(bf_value, __extendhfbf2, "__trunchfbf2", (hf_value a))
 #endif
 
-#endif // defined(__BFLT16_MANT_DIG__) || (defined(__clang__) && (defined(__i386__) || defined(__x86_64__) || defined(__aarch64__) || defined(__riscv) || defined(__loongarch__)))
+#endif
 
-#endif // !HF_PASSED_AS_INT
+#endif
 
-#endif // defined(__arm__)
+#endif
 
-#endif // LGRT_SOFT_FLOAT
+#endif
 
 // Complex multiplication and division, and powers to an int. Their arithmetic
 // goes through FMT_cx_add, _sub, _mul, and _div, over a type V: the type of
@@ -5509,7 +5570,7 @@ __attribute__((__unused__)) static inline unsigned int cx_larger(unsigned int a,
     } \
     \
     static inline struct wide fmt##_cx_magnitude(struct wide x) { \
-        return WIDE_MAGNITUDE(x); \
+        return wide_magnitude(x); \
     } \
     \
     static inline struct wide fmt##_cx_signed(bool negative, struct wide magnitude) { \
@@ -5525,11 +5586,11 @@ __attribute__((__unused__)) static inline unsigned int cx_larger(unsigned int a,
         struct wide sig; \
         unsigned int field; \
         \
-        if (fmt##_kind(WIDE_MAGNITUDE(x)) == FP_ZERO) { \
+        if (fmt##_kind(wide_magnitude(x)) == FP_ZERO) { \
             *e = CX_ZERO_EXPONENT(M); \
             return x; \
         } \
-        sig = fmt##_normalise(WIDE_MAGNITUDE(x), &field); \
+        sig = fmt##_normalise(wide_magnitude(x), &field); \
         *e = field - WIDE_BIAS(M); \
         sig = wide_add(wide_shl(wide_make(0, WIDE_BIAS(M) - 1), (F)), sig); \
         sig.high |= x.high & WIDE_SIGN; \
@@ -5537,7 +5598,7 @@ __attribute__((__unused__)) static inline unsigned int cx_larger(unsigned int a,
     } \
     \
     static inline struct wide fmt##_cx_down(struct wide x, unsigned int n) { \
-        if (n > (F) + 6 || fmt##_kind(WIDE_MAGNITUDE(x)) == FP_ZERO) { \
+        if (n > (F) + 6 || fmt##_kind(wide_magnitude(x)) == FP_ZERO) { \
             return wide_make(x.high & WIDE_SIGN, 0); \
         } \
         return wide_sub(x, wide_shl(wide_make(0, n), (F))); \
@@ -5547,10 +5608,10 @@ __attribute__((__unused__)) static inline unsigned int cx_larger(unsigned int a,
         struct wide sig; \
         unsigned int field; \
         \
-        if (fmt##_kind(WIDE_MAGNITUDE(x)) == FP_ZERO) { \
+        if (fmt##_kind(wide_magnitude(x)) == FP_ZERO) { \
             return x; \
         } \
-        sig = fmt##_normalise(WIDE_MAGNITUDE(x), &field); \
+        sig = fmt##_normalise(wide_magnitude(x), &field); \
         return fmt##_round_pack(x.high & WIDE_SIGN, field + k, wide_shl(sig, 3)); \
     }
 
@@ -5870,10 +5931,10 @@ __attribute__((__unused__)) static inline unsigned int cx_larger(unsigned int a,
 #define CX_WIDE(fmt, V, M, F) \
     CX_WIDE_BITS(fmt, M, F) \
     CX_SPECIAL_VALUES( \
-        fmt, struct wide, wide_make(0, 0), wide_make(0, 1), WIDE_INF(M, F), WIDE_NAN(M, F) \
+        fmt, struct wide, wide_make(0, 0), wide_make(0, 1), WIDE_INF(M, F), wide_nan(M, F) \
     ) \
     CX_MULTIPLY(fmt, V, struct wide) \
-    CX_DIVIDE(fmt, V, struct wide, WIDE_NAN(M, F), wide_make(0, 0)) \
+    CX_DIVIDE(fmt, V, struct wide, wide_nan(M, F), wide_make(0, 0)) \
     CX_POWER( \
         fmt, V, struct wide, wide_make(0, 0), WIDE_INF(M, F), \
         wide_shl(wide_make(0, WIDE_BIAS(M)), (F)) \
@@ -5978,13 +6039,13 @@ typedef int powi_exponent;
     static inline uint32_t sf_cx_##name(uint32_t x, uint32_t y) { \
         uint32_t result; \
         \
-        __asm__ ( \
-            "vmov s14, %1\n\t" \
-            "vmov s15, %2\n\t" \
+        __asm__ volatile ( \
+            "vmov s14, %[x]\n\t" \
+            "vmov s15, %[y]\n\t" \
             instruction " s14, s14, s15\n\t" \
-            "vmov %0, s14" \
-            : "=r"(result) \
-            : "r"(x), "r"(y) \
+            "vmov %[result], s14" \
+            : [result] "=r"(result) \
+            : [x] "r"(x), [y] "r"(y) \
             : "s14", "s15" \
         ); \
         return result; \
@@ -5994,13 +6055,13 @@ typedef int powi_exponent;
     static inline uint64_t df_cx_##name(uint64_t x, uint64_t y) { \
         uint64_t result; \
         \
-        __asm__ ( \
-            "vmov d6, %Q1, %R1\n\t" \
-            "vmov d7, %Q2, %R2\n\t" \
+        __asm__ volatile ( \
+            "vmov d6, %Q[x], %R[x]\n\t" \
+            "vmov d7, %Q[y], %R[y]\n\t" \
             instruction " d6, d6, d7\n\t" \
-            "vmov %Q0, %R0, d6" \
-            : "=r"(result) \
-            : "r"(x), "r"(y) \
+            "vmov %Q[result], %R[result], d6" \
+            : [result] "=r"(result) \
+            : [x] "r"(x), [y] "r"(y) \
             : "d6", "d7" \
         ); \
         return result; \
@@ -6105,7 +6166,7 @@ CX_VFP_ROUTINES(sf, sc, uint32_t, "16", "s0", "s1", "s3")
 CX_VFP_ROUTINES(df, dc, uint64_t, "32", "d0", "d1", "d3")
 #endif
 
-#else // defined(__ARM_PCS_VFP)
+#else
 
 // The procedure call standards of ARM return complex values in memory, as they
 // do structures of those sizes, and so do AVR and MSP430 for 16 bytes. 8 bytes
@@ -6130,22 +6191,22 @@ struct sc_value {
 __extension__ typedef _Complex float sc_value;
 #define SC_RETURN sc_value
 #else
-#define SC_RETURN uint64_t
+#   define SC_RETURN uint64_t
 #endif
 #define DC_RETURN struct dc_value
-#else // defined(__ARM_EABI__) || !defined(__arm__)
+#else
 __extension__ typedef _Complex float sc_value;
 __extension__ typedef _Complex double dc_value;
 #define SC_RETURN sc_value
 #define DC_RETURN dc_value
-#endif // defined(__ARM_EABI__) || !defined(__arm__)
+#endif
 
 CX_LABELLED_ROUTINES(sf, sc, uint32_t, SC_RETURN)
 #if SOFT_DOUBLE
 CX_LABELLED_ROUTINES(df, dc, uint64_t, DC_RETURN)
 #endif
 
-#endif // defined(__ARM_PCS_VFP)
+#endif
 
 // Half complex goes through float, as on other targets. Compilers call these
 // only with arithmetic of that format. Each operand comes in a register of its
@@ -6175,7 +6236,6 @@ static inline uint32_t hc_packed(uint32_t *parts) {
     }
 
 #if defined(__ARM_PCS_VFP)
-
 #   define HC_ROUTINE(name, operation) \
         HC_FUNCTION(name##_packed, CX_VFP_HELPER, operation) \
         \
@@ -6192,21 +6252,18 @@ static inline uint32_t hc_packed(uint32_t *parts) {
                 ASM_END \
             ); \
         }
-
-#else // defined(__ARM_PCS_VFP)
-
+#else
 #   define HC_ROUTINE(name, operation) \
         uint32_t name(uint32_t a, uint32_t b, uint32_t c, uint32_t d) __asm__ ("__" #name); \
         HC_FUNCTION(name, , operation)
-
-#endif // defined(__ARM_PCS_VFP)
+#endif
 
 HC_ROUTINE(mulhc3, sf_cx_multiply)
 HC_ROUTINE(divhc3, sf_cx_divide)
 
-#endif // defined(__arm__) && defined(__ARM_FEATURE_FP16_SCALAR_ARITHMETIC)
+#endif
 
-#else // FP_PASSED_AS_INT
+#else
 
 #if defined(__mips16) && defined(__mips_hard_float)
 #   define CX_NATIVE_ROUTINES CX_LABELLED_ROUTINES
@@ -6244,7 +6301,7 @@ __extension__ typedef _Complex long double dc_value;
 #endif
 
 CX_NATIVE_ROUTINES(df, dc, df_value, dc_value)
-#endif // SOFT_DOUBLE
+#endif
 
 // Half complex goes through float, which holds the products of its parts
 // exactly and has the range for all that follows from them. Only the
@@ -6272,20 +6329,18 @@ __extension__ typedef _Complex _Float16 hc_value;
         return z; \
     }
 
+static inline void hc_divide(sf_value a, sf_value b, sf_value c, sf_value d, sf_value *parts) {
+    sf_cx_divide(sf_cx_bits(a), sf_cx_bits(b), sf_cx_bits(c), sf_cx_bits(d), parts);
+}
+
 HC_ROUTINE(__mulhc3, sf_cx_multiply((sf_value)a, (sf_value)b, (sf_value)c, (sf_value)d, parts))
-HC_ROUTINE(
-    __divhc3,
-    sf_cx_divide(
-        sf_cx_bits((sf_value)a), sf_cx_bits((sf_value)b), sf_cx_bits((sf_value)c),
-        sf_cx_bits((sf_value)d), parts
-    )
-)
+HC_ROUTINE(__divhc3, hc_divide((sf_value)a, (sf_value)b, (sf_value)c, (sf_value)d, parts))
 
-#endif // SOFT_HF && (!HF_PASSED_AS_INT || HF_CONVERSIONS_AS_INT) && !defined(__loongarch__) && (!defined(__clang__) || __clang_major__ >= 14)
+#endif
 
-#endif // FP_PASSED_AS_INT
+#endif
 
-#endif // LGRT_SOFT_FLOAT
+#endif
 
 #if HAS_IBM_128
 
@@ -6339,17 +6394,17 @@ IBM_HELPER struct ibm_bits ibm_to_bits(ibm_value value) {
 
 #if defined(__SPE__) && __GNUC__ == 7
     // Workaround: GCC 7, SPE: crashes on the halves of a register value.
-    __asm__ ("" : "+m"(value));
+    __asm__ volatile ("" : [value] "+m"(value));
 #endif
     __builtin_memcpy(&bits, &value, sizeof(struct ibm_bits));
-    __asm__ ("" : "+g"(bits.high), "+g"(bits.low));
+    __asm__ volatile ("" : [high] "+g"(bits.high), [low] "+g"(bits.low));
     return bits;
 }
 
 IBM_HELPER ibm_value ibm_from_bits(struct ibm_bits bits) {
     ibm_value value;
 
-    __asm__ ("" : "+g"(bits.high), "+g"(bits.low));
+    __asm__ volatile ("" : [high] "+g"(bits.high), [low] "+g"(bits.low));
     __builtin_memcpy(&value, &bits, sizeof(struct ibm_bits));
     return value;
 }
@@ -6392,7 +6447,12 @@ IBM_HELPER void ibm_split(df_value a, df_value *high, df_value *low) {
 }
 
 // p + e is exactly a * b, with p that product rounded.
-IBM_HELPER void ibm_two_product(df_value a, df_value b, df_value *p, df_value *e) {
+IBM_HELPER void ibm_two_product(
+    df_value a,
+    df_value b,
+    df_value *p,
+    df_value *e
+) {
     df_value product = df_cx_mul(a, b);
     df_value a_high;
     df_value a_low;
@@ -6584,11 +6644,11 @@ IBM_HELPER struct ibm_bits ibm_add(struct ibm_bits x, struct ibm_bits y) {
         return ibm_make(x.high & y.high & IBM_SIGN, 0);
     }
     if ((x.high & (IBM_SIGN - 1)) >= top || (y.high & (IBM_SIGN - 1)) >= top) {
-        return ibm_cx_scale(
-            ibm_finite_sum(
-                ibm_cx_scale(x, (unsigned int)0 - 1), ibm_cx_scale(y, (unsigned int)0 - 1)
-            ), 1
+        struct ibm_bits sum = ibm_finite_sum(
+            ibm_cx_scale(x, (unsigned int)0 - 1), ibm_cx_scale(y, (unsigned int)0 - 1)
         );
+
+        return ibm_cx_scale(sum, 1);
     }
     return ibm_finite_sum(x, y);
 }
@@ -6705,11 +6765,10 @@ IBM_HELPER struct ibm_bits ibm_div(struct ibm_bits a, struct ibm_bits b) {
 
 #define IBM_BINARY(name, operation) \
     ibm_value name(df_value a, df_value b, df_value c, df_value d) { \
-        return ibm_from_bits( \
-            operation( \
-                ibm_make(df_to_bits(a), df_to_bits(b)), ibm_make(df_to_bits(c), df_to_bits(d)) \
-            ) \
-        ); \
+        struct ibm_bits x = ibm_make(df_to_bits(a), df_to_bits(b)); \
+        struct ibm_bits y = ibm_make(df_to_bits(c), df_to_bits(d)); \
+        \
+        return ibm_from_bits(operation(x, y)); \
     }
 
 IBM_BINARY(__gcc_qadd, ibm_add)
@@ -6937,7 +6996,7 @@ IBM_TO_DOUBLES(int32_t, __gcc_qtoi, ibm_to_si(x))
 IBM_TO_DOUBLES(uint32_t, __gcc_qtou, ibm_wrap_si(x))
 IBM_TO_NAMED(uint32_t, __fixunstfsi, ibm_to_unssi(x))
 
-#endif // defined(__NO_FPRS__)
+#endif
 
 // Complex values and powers, for long double alone. Clang also calls the first
 // two by these names for complex __float128, which cannot be told from here.
@@ -6974,11 +7033,11 @@ static inline struct ibm_bits ibm_cx_div(struct ibm_bits x, struct ibm_bits y) {
 }
 
 #define IBM_CX_VALUE struct ibm_bits
-#else // defined(__SPE__) && __GNUC__ == 7
+#else
 CX_FP_OPERATIONS(ibm, ibm_value, struct ibm_bits, ibm_tidy_bits, ibm_from_bits)
 
 #define IBM_CX_VALUE ibm_value
-#endif // defined(__SPE__) && __GNUC__ == 7
+#endif
 
 CX_SPECIAL_VALUES(
     ibm, struct ibm_bits, ibm_make(0, 0), ibm_make(1, 0), ibm_make(IBM_INF, 0),
@@ -7020,15 +7079,15 @@ ibm_complex __divtc3(ibm_value a, ibm_value b, ibm_value c, ibm_value d) {
 ibm_value __powitf2(ibm_value x, powi_exponent n) {
     return ibm_from_bits(ibm_cx_power(ibm_tidy_bits(x), (int)n));
 }
-#else // defined(__SPE__) && __GNUC__ == 7
+#else
 CX_NAMED_ROUTINES(ibm, ibm_value, ibm_complex, __multc3, __divtc3, __powitf2)
-#endif // defined(__SPE__) && __GNUC__ == 7
+#endif
 
 #undef IBM_CX_VALUE
 
-#endif // LDBL_MANT_DIG == 106
+#endif
 
-#endif // HAS_IBM_128
+#endif
 
 #if SOFT_QUAD
 
@@ -7132,7 +7191,7 @@ quad_value __powitf2(quad_value x, powi_exponent n) {
 
 #endif
 
-#endif // SOFT_QUAD
+#endif
 
 // C has no name for a complex value of the x87 format where it is not that of
 // long double, so there is nothing to call these for there.
@@ -7180,11 +7239,11 @@ CX_WIDE(xf, struct wide, XF_EXP_MAX, 63)
         operation(xf_to_bits(a), xf_to_bits(b), xf_to_bits(c), xf_to_bits(d), parts); \
         real_part = xf_encode(parts[0]); \
         imaginary_part = xf_encode(parts[1]); \
-        __asm__ ( \
-            "fldt %0\n\t" \
-            "fldt %1" \
+        __asm__ volatile ( \
+            "fldt %[imaginary]\n\t" \
+            "fldt %[real]" \
             : \
-            : "m"(imaginary_part), "m"(real_part) \
+            : [imaginary] "m"(imaginary_part), [real] "m"(real_part) \
         ); \
     }
 
@@ -7206,7 +7265,7 @@ void __powixf2(
     xf_return(xf_cx_power(xf_to_bits(x), n));
 }
 
-#else // defined(__x86_64__)
+#else
 
 struct xc_value {
     xf_argument parts[2];
@@ -7230,14 +7289,14 @@ void __powixf2(xf_argument x, int n) {
     xf_return(xf_cx_power(xf_to_bits(x), n));
 }
 
-#endif // defined(__x86_64__)
+#endif
 
 XC_ROUTINE(__mulxc3, xf_cx_multiply)
 XC_ROUTINE(__divxc3, xf_cx_divide)
 
-#endif // !SOFT_XF || LDBL_MANT_DIG != 64
+#endif
 
-#endif // LGRT_SOFT_FLOAT || SOFT_XF || ALPHA_QUAD
+#endif
 
 // The routines of _BitInt work on arrays of limbs, whose width and order go by
 // the target. A pointer comes with a precision, positive for an unsigned value
@@ -7247,7 +7306,8 @@ XC_ROUTINE(__divxc3, xf_cx_divide)
 // precision of an operand where its value allows it, so operands and results
 // differ in width. A result never overlaps an operand, while operands may
 // overlap each other.
-#if defined(__x86_64__) || defined(__i386__) || defined(__riscv) || defined(__s390x__) \
+#if defined(__x86_64__) || defined(__i386__) \
+ || defined(__riscv) || defined(__s390x__) \
  || defined(__loongarch64) || (defined(__aarch64__) && !defined(__AARCH64EB__)) \
  || (defined(__arm__) && !defined(__ARMEB__))
 #   define BITINT_GCC 1
@@ -7287,7 +7347,9 @@ typedef uint64_t double_limb;
 #endif
 
 // A shift of hi:lo left by s, from 0 to one less than a limb, keeping hi.
-#define LIMB_SHIFT(hi, lo, s) (((hi) << (s)) | (((lo) >> 1) >> (LIMB_BITS - 1 - (s))))
+static inline lgrt_limb limb_shift(lgrt_limb hi, lgrt_limb lo, unsigned int s) {
+    return (hi << s) | ((lo >> 1) >> (LIMB_BITS - 1 - s));
+}
 
 static inline uint32_t bitint_bits(int32_t prec) {
     return prec < 0 ? (uint32_t)0 - (uint32_t)prec : (uint32_t)prec;
@@ -7479,8 +7541,8 @@ static void bitint_long_divide(
     lgrt_limb v_next = bitint_magnitude(v, m - 2);
     lgrt_limb v_rest = m > 2 ? bitint_magnitude(v, m - 3) : 0;
     unsigned int s = limb_clz(v_top);
-    lgrt_limb d1 = LIMB_SHIFT(v_top, v_next, s);
-    lgrt_limb d2 = LIMB_SHIFT(v_next, v_rest, s);
+    lgrt_limb d1 = limb_shift(v_top, v_next, s);
+    lgrt_limb d2 = limb_shift(v_next, v_rest, s);
 
     for (size_t i = n - m; i < n; i++) {
         w[LIMB_AT(wn, i)] = bitint_magnitude(u, i);
@@ -7504,9 +7566,9 @@ static void bitint_long_divide(
         r1 = w[LIMB_AT(wn, k + m - 1)];
         r2 = w[LIMB_AT(wn, k + m - 2)];
         r3 = m > 2 ? w[LIMB_AT(wn, k + m - 3)] : 0;
-        n0 = LIMB_SHIFT(top, r1, s);
-        n1 = LIMB_SHIFT(r1, r2, s);
-        n2 = LIMB_SHIFT(r2, r3, s);
+        n0 = limb_shift(top, r1, s);
+        n1 = limb_shift(r1, r2, s);
+        n2 = limb_shift(r2, r3, s);
         if (n0 >= d1) {
             digit = ~(lgrt_limb)0;
             rem = n1 + d1;
@@ -7685,7 +7747,7 @@ void __divmodbitint4(
     bitint_divmod(q, qprec, r, rprec, u, uprec, v, vprec);
 }
 
-#endif // BITINT_GCC
+#endif
 
 // Clang 15 calls these for what is wider than 128 bits, given an option to
 // have such a width. The operands and the result are all as wide as bits says,
@@ -7892,7 +7954,6 @@ BITINT_HELPER void bitint_fix(
 // floating-point registers, C has their bits in core registers, and assembly
 // moves them. A branch does for an argument, which needs nothing afterwards.
 #if defined(__ARM_PCS_VFP)
-
 #   define BITINT_VFP_MOVE(name, symbol, moves, helper) \
         void name(void) __asm__ (symbol); \
         __attribute__((__naked__)) void name(void) { \
@@ -7920,8 +7981,7 @@ BITINT_HELPER void bitint_fix(
         } \
         \
         BITINT_VFP_MOVE(fix##fmt##bitint, "__fix" #fmt "bitint", moves, "fix" #fmt "bitint_bits")
-
-#endif // defined(__ARM_PCS_VFP)
+#endif
 
 #if LGRT_SOFT_FLOAT
 
@@ -7976,7 +8036,7 @@ BITINT_FLOAT_ROUTINE(bf, bf_value, bf_from_bits)
 #endif
 #endif
 
-#endif // LGRT_SOFT_FLOAT
+#endif
 
 #if SOFT_WIDE
 
@@ -8014,7 +8074,7 @@ BITINT_FLOAT_ROUTINE(bf, bf_value, bf_from_bits)
 
 #define BITINT_WIDE_TO_BITS(fmt, M, F) \
     BITINT_HELPER void fmt##_to_bitint(lgrt_limb *r, int32_t rprec, struct wide x) { \
-        struct wide magnitude = WIDE_MAGNITUDE(x); \
+        struct wide magnitude = wide_magnitude(x); \
         struct wide inf = WIDE_INF(M, F); \
         struct wide sig = wide_or(wide_low_bits(magnitude, (F)), WIDE_INT_BIT(F)); \
         bool negative = (x.high & WIDE_SIGN) != 0; \
@@ -8078,11 +8138,11 @@ void __floatbitintxf(const lgrt_limb *i, int32_t iprec) {
 BITINT_FLOAT_ROUTINE(xf, xf_value, xf_from_bits)
 #endif
 
-#endif // defined(__i386__) || defined(__x86_64__)
+#endif
 
-#endif // SOFT_WIDE
+#endif
 
-#endif // LGRT_SOFT_FLOAT || SOFT_XF
+#endif
 
 // Clang takes _BitInt of up to 128 bits on targets where C has no integer of
 // that width, and calls the routines of that width for what it does not do
@@ -8106,19 +8166,17 @@ struct ti {
 // there, as for Clang on PowerPC with AltiVec in a plain build, nothing uses
 // this, which Clang warns of.
 __attribute__((__unused__)) static inline struct ti ti_from_pair(uint64_t first, uint64_t second) {
-    uint64_t pair[2] = { first, second };
+    uint64_t pair[] = { first, second };
     struct ti x;
 
     __builtin_memcpy(&x, pair, sizeof(pair));
     return x;
 }
 
-#else // defined(__mips__) || defined(__powerpc__) || defined(__sparc__) || defined(__hexagon__)
-
-#define TI_PARAMETER(a) struct ti a
-#define TI_VALUE(a) (a)
-
-#endif // defined(__mips__) || defined(__powerpc__) || defined(__sparc__) || defined(__hexagon__)
+#else
+#   define TI_PARAMETER(a) struct ti a
+#   define TI_VALUE(a) (a)
+#endif
 
 // What a compiler returns in the same place. It is a vector on ARM, where only
 // the base procedure call standard has it in core registers, and for Clang on
@@ -8245,7 +8303,7 @@ ti_return __ashlti3(struct ti a, int b) {
         lgrt_limb hi = i >= skip ? a.words[LIMB_AT(4, i - skip)] : 0;
         lgrt_limb lo = i >= skip + 1 ? a.words[LIMB_AT(4, i - skip - 1)] : 0;
 
-        result.words[LIMB_AT(4, i)] = LIMB_SHIFT(hi, lo, s);
+        result.words[LIMB_AT(4, i)] = limb_shift(hi, lo, s);
     }
     return result;
 }
@@ -8260,9 +8318,9 @@ ti_return __ashrti3(struct ti a, int b) {
     return ti_shift_right(a, (unsigned int)b, (top >> (LIMB_BITS - 1)) != 0 ? ~(lgrt_limb)0 : 0);
 }
 
-#endif // defined(__riscv)
+#endif
 
-#endif // TI_RETURNED
+#endif
 
 #if LGRT_SOFT_FLOAT
 
@@ -8327,7 +8385,7 @@ TI_VFP_FROM_INT(sf, uint32_t, floatuntisf, 128, "vmov s0, r0\n\t")
 TI_VFP_FROM_INT(df, uint64_t, floattidf, -128, TI_VFP_DF_OUT)
 TI_VFP_FROM_INT(df, uint64_t, floatuntidf, 128, TI_VFP_DF_OUT)
 
-#else // defined(__ARM_PCS_VFP)
+#else
 
 #if TI_RETURNED
 TI_TO_INT_NAMED(sf, sf_value, sf_to_bits, __fixsfti, -128)
@@ -8343,7 +8401,7 @@ TI_FROM_INT(sf, sf_value, sf_from_bits, __floattisf, __floatuntisf)
 TI_FROM_INT(df, df_value, df_from_bits, __floattidf, __floatuntidf)
 #endif
 
-#endif // defined(__ARM_PCS_VFP)
+#endif
 
 // Clang calls these for half where the instruction set has it.
 #if defined(__arm__) && defined(__clang__) && defined(__ARM_FEATURE_FP16_SCALAR_ARITHMETIC)
@@ -8435,7 +8493,7 @@ void __floatuntixf(struct ti a) {
 TI_FROM_INT(xf, xf_value, xf_from_bits, __floattixf, __floatuntixf)
 #endif
 
-#endif // defined(__i386__)
+#endif
 
 // IBM long double. Its first double can be as large as 2^128, or more, with a
 // second that takes it back into range, so the sums go on limbs with room for
@@ -8505,7 +8563,7 @@ static inline ti_return ibm_fix_ti(struct ibm_bits x, int32_t prec) {
 IBM_TO_NAMED(ti_return, __fixtfti, ibm_fix_ti(x, -128))
 IBM_TO_NAMED(ti_return, __fixunstfti, ibm_fix_ti(x, 128))
 
-#endif // TI_RETURNED
+#endif
 
 // The first double is the integer rounded, and the second what that leaves, as
 // a signed value, rounded in turn.
@@ -8535,13 +8593,13 @@ ibm_value __floattitf(TI_PARAMETER(a)) {
     return ibm_from_bits(ibm_make(high, low));
 }
 
-#endif // defined(__powerpc__) && HAS_IBM_128
+#endif
 
-#endif // LGRT_SOFT_FLOAT
+#endif
 
-#endif // !HAS_INT128 && (!defined(__arm__) || defined(__ARM_EABI__))
+#endif
 
-#endif // BITINT
+#endif
 
 // Fixed-point arithmetic, of ISO/IEC TR 18037, where GCC has its types. Clang
 // has them only with -ffixed-point, and then calls none of these. Each routine
@@ -8601,7 +8659,7 @@ FX_TOP_OF(64, uint64_t)
 #define FX_TOP(N, x) fx_top##N(x)
 
 #else
-#define FX_TOP(N, x) ((N) - 1 - clz##N(x))
+#   define FX_TOP(N, x) ((N) - 1 - clz##N(x))
 #endif
 
 // fx_umulN gives the high w bits of the product of two w-bit values, and its
@@ -8696,7 +8754,7 @@ FX_UDIV_SERIAL(16, uint16_t)
 FX_UDIV_SERIAL(32, uint32_t)
 FX_UDIV_SERIAL(64, uint64_t)
 
-#else // defined(__AVR__)
+#else
 
 static inline uint32_t fx_udiv32(
     uint32_t n,
@@ -8760,7 +8818,7 @@ FX_UDIV_BITS(128, u128)
 FX_UDIV_BITS(64, uint64_t)
 #endif
 
-#endif // defined(__AVR__)
+#endif
 
 #define FX_BASICS(N, L) \
     static inline L fx_mask##N(unsigned int w) { \
@@ -8998,9 +9056,9 @@ FX_UDIV_BITS(64, uint64_t)
 
 FX_SMALL_CORE(16, uint16_t, uint32_t)
 FX_SMALL_CORE(32, uint32_t, uint64_t)
-#else // defined(__AVR__)
+#else
 FX_CORE(32, uint32_t)
-#endif // defined(__AVR__)
+#endif
 FX_CORE(64, uint64_t)
 #if HAS_INT128
 FX_CORE(128, u128)
@@ -9354,9 +9412,9 @@ FX_TINY_UNSIGNED(udq)
 FX_TINY_UNSIGNED(uda)
 FX_TINY_UNSIGNED(uta)
 
-#endif // defined(__AVR_TINY__)
+#endif
 
-#else // defined(__AVR__)
+#else
 
 FX_SIGNED(qq, QQ, fract, uint8_t, 32, uint32_t)
 FX_SIGNED(hq, HQ, fract, uint16_t, 32, uint32_t)
@@ -9379,7 +9437,7 @@ FX_UNSIGNED(utq, UTQ, ufract, u128, 128, u128)
 FX_UNSIGNED(uta, UTA, uaccum, u128, 128, u128)
 #endif
 
-#endif // defined(__AVR__)
+#endif
 
 // A conversion works on the magnitude of the operand, of width ws with fs
 // fractional bits, in a word that holds both types. Only integers have no
@@ -9485,9 +9543,9 @@ FX_SHARED_CONVERT(64, uint64_t)
     fx_shared_convert64(x, FX_PACK(wa, fa, sa, false), FX_PACK(wb, fb, sb, saturating))
 #define FX_CONVERT_AT_EXPANDED(N) FX_PACKED_CONVERT_##N
 
-#else // defined(__AVR__)
-#define FX_CONVERT_AT_EXPANDED(N) fx_convert##N
-#endif // defined(__AVR__)
+#else
+#   define FX_CONVERT_AT_EXPANDED(N) fx_convert##N
+#endif
 #define FX_CONVERT_AT(N) FX_CONVERT_AT_EXPANDED(N)
 
 #define FX_FIXED_ROUTINE(name, a, wa, fa, sa, b, wb, fb, sb, N, saturating) \
@@ -9775,14 +9833,19 @@ FX_SHARED_FROM_FP(64, uint64_t, df, uint64_t)
 #define FX_SHARED_FROM_FP_AT_EXPANDED(fmt, N) fx_shared_from_##fmt##N
 #define FX_SHARED_FROM_FP_AT(fmt, N) FX_SHARED_FROM_FP_AT_EXPANDED(fmt, N)
 
-#endif // defined(__AVR__)
+// Without saturation, a signed type of up to 16 bits is the top of a result of
+// 32 bits, which rounds down from there, what that truncates being finer.
+static inline unsigned int fx_below_top(unsigned int w) {
+    return w <= 16 ? 32 - w : 0;
+}
+
+#endif
 
 // Compilers call these with floating-point values where the procedure call
 // standard has them, and where that is in floating-point registers, C has
 // their bits in core registers and assembly moves them, as for _BitInt. A
 // 64-bit value in two core registers has its high half first if big-endian.
 #if defined(__ARM_PCS_VFP)
-
 #   define FX_VFP_TO_CORE_sf "vmov r0, s0\n\t"
 #   define FX_VFP_FROM_CORE_sf "vmov s0, r0\n\t"
 #   if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
@@ -9812,34 +9875,26 @@ FX_SHARED_FROM_FP(64, uint64_t, df, uint64_t)
             fx_##op##fmt##m, "__gnu_" #op #fmt #m, FX_VFP_TO_CORE_##fmt, \
             "fx_" #op #fmt #m "_bits" \
         )
-
 #elif defined(__AVR__)
-
 #   define FX_TO_FP_ROUTINE(m, nm, wm, fm, sm, fmt, C, T) \
         C FX_NAME(fract##m##fmt)(fx_##m x) { \
             return fx_shared_to_##fmt##nm(fx_bits_##m(x), FX_PACK(wm, fm, sm, false)); \
         }
 
-// Without saturation, a signed type of up to 16 bits is the top of a result of
-// 32 bits, which rounds down from there, what that truncates being finer.
-#   define FX_BELOW_TOP(W) ((W) <= 16 ? 32 - (W) : 0)
-
 #   define FX_FROM_FP_ROUTINE(op, m, wm, fm, sm, fmt, C, T, N, saturating) \
         fx_##m FX_NAME(op##fmt##m)(C a) { \
             if ((sm) && !(saturating) && (wm) <= 16) { \
                 uint32_t top = (uint32_t)FX_SHARED_FROM_FP_AT(fmt, N)( \
-                    a, FX_PACK(32, (fm) + FX_BELOW_TOP(wm), true, false) \
+                    a, FX_PACK(32, (fm) + fx_below_top(wm), true, false) \
                 ); \
                 \
-                return fx_value_##m(top >> FX_BELOW_TOP(wm)); \
+                return fx_value_##m(top >> fx_below_top(wm)); \
             } \
             return fx_value_##m( \
                 FX_SHARED_FROM_FP_AT(fmt, N)(a, FX_PACK(wm, fm, sm, saturating)) \
             ); \
         }
-
-#else // defined(__ARM_PCS_VFP)
-
+#else
 #   define FX_TO_FP_ROUTINE(m, nm, wm, fm, sm, fmt, C, T) \
         FX_FP_ABI C FX_NAME(fract##m##fmt)(fx_##m x) { \
             return fmt##_from_bits(fx_to_##fmt##nm(fx_bits_##m(x), wm, fm, sm)); \
@@ -9849,8 +9904,7 @@ FX_SHARED_FROM_FP(64, uint64_t, df, uint64_t)
         FX_FP_ABI fx_##m FX_NAME(op##fmt##m)(C a) { \
             return fx_value_##m(FX_FROM_FP_AT(fmt, N)(fmt##_to_bits(a), wm, fm, sm, saturating)); \
         }
-
-#endif // defined(__ARM_PCS_VFP)
+#endif
 
 #define FX_FP_PAIR(m, nm, cm, wm, fm, sm, fmt, nf, C, T) \
     FX_TO_FP_ROUTINE(m, nm, wm, fm, sm, fmt, C, T) \
@@ -9861,7 +9915,7 @@ FX_SHARED_FROM_FP(64, uint64_t, df, uint64_t)
 #define FX_INFO_sf 32, sf_value, uint32_t
 #define FX_INFO_df 64, df_value, uint64_t
 
-#endif // LGRT_SOFT_FLOAT
+#endif
 
 #if SOFT_DOUBLE
 #   define FX_WITH_FP(m) \
@@ -9910,7 +9964,7 @@ FX_CONVERSIONS(uta)
 #   pragma GCC pop_options
 #endif
 
-#endif // !defined(__clang__) && defined(__QQ_FBIT__)
+#endif
 
 // Decimal floating point, which only GCC has. It stores significands as binary
 // integers on x86 and AArch64, telling of it with __DECIMAL_BID_FORMAT__, and
@@ -9984,13 +10038,40 @@ static int32_t dec_highest_exponent(size_t words) {
 }
 
 static uint32_t dec_power(size_t count) {
-    return count == 0 ? 1 : count == 1 ? 10 : count == 2 ? 100 : 1000;
+    switch (count) {
+        case 0: {
+            return 1;
+        }
+        case 1: {
+            return 10;
+        }
+        case 2: {
+            return 100;
+        }
+        default: {
+            return 1000;
+        }
+    }
+}
+
+// The digits of a limb but for its leading zeros, at least one.
+static size_t dec_limb_digits(uint32_t limb) {
+    if (limb >= 1000) {
+        return 4;
+    }
+    if (limb >= 100) {
+        return 3;
+    }
+    if (limb >= 10) {
+        return 2;
+    }
+    return 1;
 }
 
 static size_t dec_digits(const uint32_t *c, size_t n) {
     for (size_t i = n; i-- > 0; ) {
         if (c[i] != 0) {
-            return 4 * i + (c[i] >= 1000 ? 4 : c[i] >= 100 ? 3 : c[i] >= 10 ? 2 : 1);
+            return 4 * i + dec_limb_digits(c[i]);
         }
     }
     return 0;
@@ -10053,7 +10134,11 @@ static void dec_set_invalid(struct dec *r) {
 
 // The first signalling NaN, else the first NaN, becomes the result, quiet, as
 // it is.
-static bool dec_propagate(struct dec *r, const struct dec *a, const struct dec *b) {
+static bool dec_propagate(
+    struct dec *r,
+    const struct dec *a,
+    const struct dec *b
+) {
     const struct dec *source;
 
     if (a->kind == DEC_SIGNALLING) {
@@ -10263,7 +10348,12 @@ static void dec_add(
     dec_round(r, x, n, exponent, false, words);
 }
 
-static void dec_multiply(struct dec *r, const struct dec *a, const struct dec *b, size_t words) {
+static void dec_multiply(
+    struct dec *r,
+    const struct dec *a,
+    const struct dec *b,
+    size_t words
+) {
     size_t limbs = dec_limbs(words);
     size_t n = dec_wide_limbs(words);
     uint32_t c[DEC_WIDE_LIMBS];
@@ -10309,7 +10399,13 @@ static void dec_multiply_small(uint32_t *c, size_t n, uint32_t factor) {
 // Long division in the base of the limbs, as Knuth's Algorithm D has it, of u,
 // of un limbs and room for one more, by v, of vn limbs, the top one not zero.
 // Gives the limbs of the quotient in q, and whether a remainder is left.
-static bool dec_long_divide(uint32_t *q, uint32_t *u, size_t un, uint32_t *v, size_t vn) {
+static bool dec_long_divide(
+    uint32_t *q,
+    uint32_t *u,
+    size_t un,
+    uint32_t *v,
+    size_t vn
+) {
     uint32_t factor = DEC_BASE / (v[vn - 1] + 1);
 
     u[un] = 0;
@@ -10371,7 +10467,12 @@ static size_t dec_trailing_zeros(const uint32_t *c, size_t n) {
     return count;
 }
 
-static void dec_divide(struct dec *r, const struct dec *a, const struct dec *b, size_t words) {
+static void dec_divide(
+    struct dec *r,
+    const struct dec *a,
+    const struct dec *b,
+    size_t words
+) {
     size_t limbs = dec_limbs(words);
     size_t n = dec_wide_limbs(words);
     size_t a_digits = dec_digits(a->coefficient, limbs);
@@ -10441,7 +10542,12 @@ static int dec_sign(const struct dec *x, size_t digits) {
 }
 
 // Below, equal, or above as -1, 0, or 1; unordered if either is a NaN.
-static fp_cmp dec_compare(struct dec *a, struct dec *b, fp_cmp unordered, size_t words) {
+static fp_cmp dec_compare(
+    struct dec *a,
+    struct dec *b,
+    fp_cmp unordered,
+    size_t words
+) {
     size_t limbs = dec_limbs(words);
     size_t a_digits = dec_digits(a->coefficient, limbs);
     size_t b_digits = dec_digits(b->coefficient, limbs);
@@ -10461,7 +10567,13 @@ static fp_cmp dec_compare(struct dec *a, struct dec *b, fp_cmp unordered, size_t
         return 0;
     }
     if (a->kind == DEC_INFINITE || b->kind == DEC_INFINITE) {
-        order = a->kind == b->kind ? 0 : a->kind == DEC_INFINITE ? 1 : -1;
+        if (a->kind == b->kind) {
+            order = 0;
+        } else if (a->kind == DEC_INFINITE) {
+            order = 1;
+        } else {
+            order = -1;
+        }
     } else if (a_top != b_top) {
         order = a_top < b_top ? -1 : 1;
     } else {
@@ -10507,7 +10619,12 @@ static uint32_t dec_mask(size_t bits) {
 // Binary integers, in pieces of 16 bits, little end first, which keep the
 // steps to and from limbs within 32 bits. Gives the pieces of a number that
 // fits them.
-static void dec_limbs_to_chunks(uint32_t *chunks, size_t n, const uint32_t *c, size_t limbs) {
+static void dec_limbs_to_chunks(
+    uint32_t *chunks,
+    size_t n,
+    const uint32_t *c,
+    size_t limbs
+) {
     for (size_t i = 0; i < n; i++) {
         chunks[i] = 0;
     }
@@ -10524,7 +10641,12 @@ static void dec_limbs_to_chunks(uint32_t *chunks, size_t n, const uint32_t *c, s
 }
 
 // Gives the limbs of a number that fits them, using up its pieces.
-static void dec_chunks_to_limbs(uint32_t *c, size_t limbs, uint32_t *chunks, size_t n) {
+static void dec_chunks_to_limbs(
+    uint32_t *c,
+    size_t limbs,
+    uint32_t *chunks,
+    size_t n
+) {
     for (size_t limb = 0; limb < limbs; limb++) {
         uint32_t remainder = 0;
 
@@ -10621,7 +10743,7 @@ static void dec_pack_number(uint32_t *w, const struct dec *x, size_t words) {
     }
 }
 
-#else // defined(__DECIMAL_BID_FORMAT__)
+#else
 
 // The densely packed form, as the Power ISA's appendix on it has the tables:
 // bits, from the top, pqr stu v wxy, for digits of bits abcd efgh ijkm.
@@ -10707,7 +10829,12 @@ static uint32_t dec_value_to_declet(uint32_t value) {
 
 // The coefficient has its last digits in w, 10 bits for every 3, and the digit
 // above them apart: 4 such groups make 3 limbs.
-static void dec_from_declets(struct dec *r, const uint32_t *w, uint32_t top_digit, size_t words) {
+static void dec_from_declets(
+    struct dec *r,
+    const uint32_t *w,
+    uint32_t top_digit,
+    size_t words
+) {
     size_t count = 3 * words - 1;
     uint32_t values[12];
 
@@ -10795,7 +10922,7 @@ static void dec_pack_number(uint32_t *w, const struct dec *x, size_t words) {
     }
 }
 
-#endif // defined(__DECIMAL_BID_FORMAT__)
+#endif
 
 static void dec_unpack(struct dec *r, const void *value, size_t words) {
     uint32_t w[4];
@@ -11049,13 +11176,13 @@ static uint64_t dec_to_u64(const void *value, bool is_signed, size_t words) {
 }
 
 static void dec_from_u32(void *value, uint32_t i, bool negative, size_t words) {
-    uint32_t w[1] = { i };
+    uint32_t w[] = { i };
 
     dec_from_integer(value, w, 1, negative, words);
 }
 
 static void dec_from_u64(void *value, uint64_t i, bool negative, size_t words) {
-    uint32_t w[2] = { (uint32_t)i, (uint32_t)(i >> 32) };
+    uint32_t w[] = { (uint32_t)i, (uint32_t)(i >> 32) };
 
     dec_from_integer(value, w, 2, negative, words);
 }
@@ -11071,7 +11198,7 @@ static u128 dec_to_u128(const void *value, bool is_signed, size_t words) {
 static void dec_from_u128(void *value, u128 i, bool negative, size_t words) {
     uint64_t low = (uint64_t)i;
     uint64_t high = (uint64_t)(i >> 64);
-    uint32_t w[4] = {
+    uint32_t w[] = {
         (uint32_t)low, (uint32_t)(low >> 32),
         (uint32_t)high, (uint32_t)(high >> 32)
     };
@@ -11201,7 +11328,13 @@ static bool dec_big_any_below(const uint32_t *x, size_t n, size_t count) {
 
 // Gives x shifted right by shift, or left where that is negative, which fits
 // y, and whether that lost any bits.
-static bool dec_big_take(uint32_t *y, size_t yn, const uint32_t *x, size_t n, int32_t shift) {
+static bool dec_big_take(
+    uint32_t *y,
+    size_t yn,
+    const uint32_t *x,
+    size_t n,
+    int32_t shift
+) {
     for (size_t i = 0; i < yn; i++) {
         y[i] = dec_big_word_at(x, n, shift + 32 * (int32_t)i);
     }
@@ -11209,7 +11342,12 @@ static bool dec_big_take(uint32_t *y, size_t yn, const uint32_t *x, size_t n, in
 }
 
 // Subtracts from x, of n limbs, a y not above it, of as many limbs or less.
-static void dec_big_subtract(uint32_t *x, size_t n, const uint32_t *y, size_t yn) {
+static void dec_big_subtract(
+    uint32_t *x,
+    size_t n,
+    const uint32_t *y,
+    size_t yn
+) {
     uint32_t borrow = 0;
 
     for (size_t i = 0; i < n; i++) {
@@ -11485,7 +11623,7 @@ static int dec_to_binary(
 #define DEC_FROM_WIDE(fmt, C, M, F) \
     static void dec_from_##fmt(void *value, C a, size_t words, uint32_t *work, size_t half) { \
         struct wide x = fmt##_to_bits(a); \
-        struct wide magnitude = WIDE_MAGNITUDE(x); \
+        struct wide magnitude = wide_magnitude(x); \
         struct wide sig = wide_low_bits(magnitude, (F)); \
         int32_t field = (int32_t)wide_exponent(magnitude, (F)); \
         bool negative = (x.high & WIDE_SIGN) != 0; \
@@ -11523,7 +11661,7 @@ static int dec_to_binary(
         if (kind == DEC_INFINITE) { \
             bits = wide_or(bits, WIDE_INF(M, F)); \
         } else if (kind == DEC_QUIET) { \
-            bits = wide_or(bits, WIDE_NAN(M, F)); \
+            bits = wide_or(bits, wide_nan(M, F)); \
         } else if (kind == DEC_FINITE) { \
             bits = fmt##_round_pack( \
                 sign, (unsigned int)(e + WIDE_BIAS(M) + (F) + 3), \
@@ -11794,7 +11932,12 @@ static uint64_t dec_ibm_rest(
     );
 }
 
-static ibm_value dec_to_ibm(const void *value, size_t words, uint32_t *work, size_t half) {
+static ibm_value dec_to_ibm(
+    const void *value,
+    size_t words,
+    uint32_t *work,
+    size_t half
+) {
     uint32_t y[4];
     int32_t e = 0;
     bool negative;
@@ -11822,7 +11965,7 @@ static ibm_value dec_to_ibm(const void *value, size_t words, uint32_t *work, siz
 DEC_FROM_ALL(trunctfsd, trunctfdd, extendtftd, ibm, ibm_value, DEC_IBM_SUM_BITS, 1024, -1074)
 DEC_TO_ALL(extendsdtf, extendddtf, trunctdtf, ibm, ibm_value, 128, 1024, -1074)
 
-#endif // HAS_IBM_128
+#endif
 
 #if BITINT_GCC
 
@@ -11932,9 +12075,9 @@ DEC_BITINT(sd, sd_value, 1, 96)
 DEC_BITINT(dd, dd_value, 2, 384)
 DEC_BITINT(td, td_value, 4, 6144)
 
-#endif // BITINT_GCC
+#endif
 
-#endif // defined(DEC_NAME) && LGRT_SOFT_FLOAT
+#endif
 
 // The atomic routines need the atomic instructions of the target, and nothing
 // but them: neither the help of an operating system, nor masked interrupts. So
@@ -11944,60 +12087,64 @@ DEC_BITINT(td, td_value, 4, 6144)
 // bytes are lock-free, so that they are atomic with respect to the loads and
 // stores that the compilers inline.
 #if defined(__i386__) && !defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_4)
-// No compare-exchange on the 80386, where Clang uses it all the same.
+    // No compare-exchange on the 80386, where Clang uses it all the same.
 #   define NO_ATOMICS 1
 #elif defined(__arm__) \
    && (!defined(__ARM_ARCH) || __ARM_ARCH < 6 \
     || (defined(__thumb__) && !defined(__thumb2__) && __ARM_ARCH < 8))
-// No exclusive loads and stores before ARMv6, or in Thumb-1 before ARMv8-M
-// Baseline.
+    // No exclusive loads and stores before ARMv6, or in Thumb-1 before ARMv8-M
+    // Baseline.
 #   define NO_ATOMICS 1
 #elif defined(__arm__) \
    && ((defined(__clang__) && defined(__ARM_FEATURE_LDREX) && (__ARM_FEATURE_LDREX & 1) == 0) \
     || (!defined(__clang__) && defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_4) \
      && !defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_1)))
-// Workaround: ARMv6 without K: Clang uses the byte, halfword, and doubleword
-// exclusives that ARMv6K added, and GCC may turn byte and halfword atomics
-// into calls to the __sync routines, which are built on them.
+    // Workaround: ARMv6 without K: Clang uses the byte, halfword, and
+    // doubleword exclusives that ARMv6K added, and GCC may turn byte and
+    // halfword atomics into calls to the __sync routines, which are built on
+    // them.
 #   define WORD_CAS 1
 #elif defined(__sparc__) && !defined(__arch64__) && !defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_4)
-// No compare-exchange before SPARC V9.
+    // No compare-exchange before SPARC V9.
 #   define NO_ATOMICS 1
 #elif defined(__hppa__)
-// No compare-exchange on PA-RISC, where GCC implements even the __atomic
-// builtins with calls to __sync routines.
+    // No compare-exchange on PA-RISC, where GCC implements even the __atomic
+    // builtins with calls to __sync routines.
 #   define NO_ATOMICS 1
 #elif defined(__sh__) && !defined(__SH_ATOMIC_MODEL_HARD_LLCS__)
-// Only the movli.l and movco.l of SH4A are such instructions: the other atomic
-// models of GCC rely on the kernel, or on masked interrupts.
+    // Only the movli.l and movco.l of SH4A are such instructions: the other
+    // atomic models of GCC rely on the kernel, or on masked interrupts.
 #   define NO_ATOMICS 1
 #elif defined(__mips) && __mips == 1
-// No ll and sc on MIPS I, which GCC uses all the same, for kernels to fake.
+    // No ll and sc on MIPS I, which GCC uses all the same, for kernels to
+    // fake.
 #   define NO_ATOMICS 1
 #elif defined(__loongarch__) && defined(__loongarch_grlen) && __loongarch_grlen == 32 \
    && !(defined(__clang__) && __clang_major__ >= 21)
-// Workaround: GCC, and Clang before 21, 32-bit LoongArch: they get atomics
-// wrong.
+    // Workaround: GCC, and Clang before 21, 32-bit LoongArch: they get atomics
+    // wrong.
 #   define WORD_CAS 1
 #elif !defined(__clang__) && defined(__MICROBLAZE__)
-// Workaround: GCC (16 at least), MicroBlaze: its 4-byte compare-exchange takes
-// two words that differ in their top bit alone for equal where the one it
-// finds has that bit set, as the cmp it compares them with puts the signed
-// comparison in that bit. Before 14.4, and in 15.1 and 15.2, it also gives
-// back the comparison it makes, which is 0 where it succeeds, for its result.
-// So the exchanges, the other read-modify-write operations, and test-and-set
-// it builds on it, and those of 1 and 2 bytes, get wrong values.
+    // Workaround: GCC (16 at least), MicroBlaze: its 4-byte compare-exchange
+    // takes two words that differ in their top bit alone for equal where the
+    // one it finds has that bit set, as the cmp it compares them with puts the
+    // signed comparison in that bit. Before 14.4, and in 15.1 and 15.2, it
+    // also gives back the comparison it makes, which is 0 where it succeeds,
+    // for its result. So the exchanges, the other read-modify-write
+    // operations, and test-and-set it builds on it, and those of 1 and 2
+    // bytes, get wrong values.
 #   define WORD_CAS 1
 #elif !defined(__clang__) && !defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_4)
-// What GCC claims to be lock-free without that, it calls __sync routines for.
+    // What GCC claims to be lock-free without that, it calls __sync routines
+    // for.
 #   define NO_ATOMICS 1
 #elif defined(__mips16)
-// No ll and sc in MIPS16 code, where GCC calls __sync routines for its atomics
-// all the same.
+    // No ll and sc in MIPS16 code, where GCC calls __sync routines for its
+    // atomics all the same.
 #   define NO_ATOMICS 1
 #elif !defined(__GCC_ATOMIC_POINTER_LOCK_FREE) || __GCC_ATOMIC_POINTER_LOCK_FREE != 2
 #   define NO_ATOMICS 1
-#endif // defined(__i386__) && !defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_4)
+#endif
 
 #if !defined(WORD_CAS)
 #   define WORD_CAS 0
@@ -12069,15 +12216,15 @@ static inline uint32_t word_cas(volatile atomic_u32 *word, uint32_t expected, ui
 
     __asm__ volatile (
         "1:\n\t"
-        "ll.w %0, %2, 0\n\t"
-        "bne %0, %3, 2f\n\t"
-        "move %1, %4\n\t"
-        "sc.w %1, %2, 0\n\t"
-        "beqz %1, 1b\n\t"
+        "ll.w %[found], %[word], 0\n\t"
+        "bne %[found], %[expected], 2f\n\t"
+        "move %[stored], %[desired]\n\t"
+        "sc.w %[stored], %[word], 0\n\t"
+        "beqz %[stored], 1b\n\t"
         "2:\n\t"
         "dbar 0"
-        : "=&r"(found), "=&r"(stored)
-        : "r"(word), "r"(expected), "r"(desired)
+        : [found] "=&r"(found), [stored] "=&r"(stored)
+        : [word] "r"(word), [expected] "r"(expected), [desired] "r"(desired)
         : "memory"
     );
     return found;
@@ -12092,25 +12239,25 @@ static inline uint32_t word_cas(volatile atomic_u32 *word, uint32_t expected, ui
     __asm__ volatile (
         "addc r0, r0, r0\n\t"
         "1:\n\t"
-        "lwx %0, %2, r0\n\t"
-        "addic %1, r0, 0\n\t"
-        "bnei %1, 1b\n\t"
-        "xor %1, %0, %3\n\t"
-        "bnei %1, 2f\n\t"
-        "swx %4, %2, r0\n\t"
-        "addic %1, r0, 0\n\t"
-        "bnei %1, 1b\n\t"
+        "lwx %[found], %[word], r0\n\t"
+        "addic %[carry], r0, 0\n\t"
+        "bnei %[carry], 1b\n\t"
+        "xor %[carry], %[found], %[expected]\n\t"
+        "bnei %[carry], 2f\n\t"
+        "swx %[desired], %[word], r0\n\t"
+        "addic %[carry], r0, 0\n\t"
+        "bnei %[carry], 1b\n\t"
         "2:"
-        : "=&r"(found), "=&r"(c)
-        : "r"(word), "r"(expected), "r"(desired)
+        : [found] "=&r"(found), [carry] "=&r"(c)
+        : [word] "r"(word), [expected] "r"(expected), [desired] "r"(desired)
         : "cc", "memory"
     );
     return found;
 }
 
-#endif // defined(__arm__)
+#endif
 
-#endif // WORD_CAS
+#endif
 
 static inline void lgrt_lock(lock_word *lock) {
 #if WORD_CAS
@@ -12237,7 +12384,7 @@ static inline void store_object(volatile void *object, const void *src, size_t n
     }
     store_bytes(object, src, n);
 }
-#else // !defined(__clang__) && defined(__sparc__) && !defined(__arch64__)
+#else
 static inline void load_object(void *dest, const volatile void *object, size_t n) {
     load_bytes(dest, object, n);
 }
@@ -12245,7 +12392,7 @@ static inline void load_object(void *dest, const volatile void *object, size_t n
 static inline void store_object(volatile void *object, const void *src, size_t n) {
     store_bytes(object, src, n);
 }
-#endif // !defined(__clang__) && defined(__sparc__) && !defined(__arch64__)
+#endif
 
 #if WORD_CAS
 // The compare-exchange of the n bytes at ptr, of up to 4, on the aligned word
@@ -12304,10 +12451,10 @@ static inline uint32_t fenced(uint32_t value) {
     *ATOMIC_STORE_p = ATOMIC_STORE_val; \
     fence(); \
 } while (0)
-#else // WORD_CAS
-#define ATOMIC_LOAD(T, p, model) __atomic_load_n((const volatile T *)(p), model)
-#define ATOMIC_STORE(p, val, model) __atomic_store_n(p, val, model)
-#endif // WORD_CAS
+#else
+#   define ATOMIC_LOAD(T, p, model) __atomic_load_n((const volatile T *)(p), model)
+#   define ATOMIC_STORE(p, val, model) __atomic_store_n(p, val, model)
+#endif
 
 static inline void locked_load(size_t size, const volatile void *src, void *dest) {
     lock_word *lock = lock_of(src);
@@ -12393,7 +12540,7 @@ static inline u128 s390x_load_16(const volatile void *ptr, int model) {
     u128 v;
 
     (void)model;
-    __asm__ volatile ("lpq %0,%1" : "=d"(v) : "Q"(*p) : "memory");
+    __asm__ volatile ("lpq %[value], %[object]" : [value] "=d"(v) : [object] "Q"(*p) : "memory");
     return v;
 }
 
@@ -12402,14 +12549,19 @@ static inline void s390x_store_16(volatile void *ptr, u128 val, int model) {
 
     if (model == __ATOMIC_SEQ_CST) {
         __asm__ volatile (
-            "stpq %1,%0\n\t"
+            "stpq %[value], %[object]\n\t"
             "bcr 15,0"
-            : "=Q"(*p)
-            : "d"(val)
+            : [object] "=Q"(*p)
+            : [value] "d"(val)
             : "memory"
         );
     } else {
-        __asm__ volatile ("stpq %1,%0" : "=Q"(*p) : "d"(val) : "memory");
+        __asm__ volatile (
+            "stpq %[value], %[object]"
+            : [object] "=Q"(*p)
+            : [value] "d"(val)
+            : "memory"
+        );
     }
 }
 
@@ -12429,20 +12581,20 @@ static inline bool s390x_compare_exchange_16(
     (void)success;
     (void)failure;
     __asm__ volatile (
-        "cdsg %0,%3,%1\n\t"
-        "ipm %2\n\t"
-        "srl %2,28"
-        : "+d"(e), "+Q"(*p), "=d"(cc)
-        : "d"(desired)
+        "cdsg %[expected], %[desired], %[object]\n\t"
+        "ipm %[cc]\n\t"
+        "srl %[cc], 28"
+        : [expected] "+d"(e), [object] "+Q"(*p), [cc] "=d"(cc)
+        : [desired] "d"(desired)
         : "cc", "memory"
     );
     *expected = e;
     return cc == 0;
 }
 
-#else // HAS_INT128 && defined(__s390x__) && !defined(__clang__)
-#define S390X_ASM_16 0
-#endif // HAS_INT128 && defined(__s390x__) && !defined(__clang__)
+#else
+#   define S390X_ASM_16 0
+#endif
 
 #if HAS_INT128 && defined(__aarch64__) && defined(__clang__) \
  && (__clang_major__ < 8 || (__clang_major__ < 23 && defined(__AARCH64EB__)))
@@ -12488,9 +12640,9 @@ static inline u128 aarch64_cas_16(
     return __aarch64_cas16_relax(expected, desired, ptr);
 }
 
-#else // HAS_INT128 && defined(__aarch64__) && defined(__clang__) && (__clang_major__ < 8 || (__clang_major__ < 23 && defined(__AARCH64EB__)))
-#define AARCH64_CAS_16 0
-#endif // HAS_INT128 && defined(__aarch64__) && defined(__clang__) && (__clang_major__ < 8 || (__clang_major__ < 23 && defined(__AARCH64EB__)))
+#else
+#   define AARCH64_CAS_16 0
+#endif
 
 // Where ATOMIC_HELPERS_16 is 1, the 16-byte atomic builtins cannot be used,
 // and lock-free 16-byte objects are accessed with these helpers instead. They
@@ -12544,9 +12696,9 @@ static inline void store_16(volatile void *ptr, u128 val, int model) {
 #endif
 }
 
-#else // S390X_ASM_16 || AARCH64_CAS_16
-#define ATOMIC_HELPERS_16 0
-#endif // S390X_ASM_16 || AARCH64_CAS_16
+#else
+#   define ATOMIC_HELPERS_16 0
+#endif
 
 bool atomic_is_lock_free(size_t size, void *ptr) ASM_LABEL(__atomic_is_lock_free);
 bool atomic_is_lock_free(size_t size, void *ptr) {
@@ -12980,17 +13132,17 @@ static inline uint64_t x87_load_8(const volatile void *ptr) {
     uint64_t v;
 
     __asm__ volatile (
-        "fildll %1\n\t"
-        "fistpll %0"
-        : "=m"(v)
-        : "m"(*(const volatile atomic_u64 *)ptr)
+        "fildll %[object]\n\t"
+        "fistpll %[value]"
+        : [value] "=m"(v)
+        : [object] "m"(*(const volatile atomic_u64 *)ptr)
         : "memory"
     );
     return v;
 }
-#else // defined(__clang__) && __clang_major__ < 9 && defined(__i386__) && !defined(_SOFT_FLOAT) && defined(FREESTANDING_LGRT_ENABLE_FLOAT)
-#define X87_LOAD_8 0
-#endif // defined(__clang__) && __clang_major__ < 9 && defined(__i386__) && !defined(_SOFT_FLOAT) && defined(FREESTANDING_LGRT_ENABLE_FLOAT)
+#else
+#   define X87_LOAD_8 0
+#endif
 
 uint64_t atomic_load_8(const volatile void *ptr, int model) {
     uint64_t v;
@@ -13225,9 +13377,9 @@ static inline bool riscv_compare_exchange_2(volatile void *ptr, void *expected, 
         }
     }
 }
-#else // defined(__clang__) && __clang_major__ == 16 && defined(__riscv) && defined(__riscv_atomic)
-#define RISCV_CAS_2 0
-#endif // defined(__clang__) && __clang_major__ == 16 && defined(__riscv) && defined(__riscv_atomic)
+#else
+#   define RISCV_CAS_2 0
+#endif
 
 bool atomic_compare_exchange_2(
     volatile void *ptr,
@@ -13303,9 +13455,9 @@ static inline bool riscv64_compare_exchange_4(
         }
     }
 }
-#else // defined(__clang__) && defined(__riscv) && __riscv_xlen == 64 && defined(__riscv_atomic) && (__clang_major__ < 10 || (__clang_major__ == 10 && __clang_patchlevel__ < 1))
-#define RISCV64_CAS_4 0
-#endif // defined(__clang__) && defined(__riscv) && __riscv_xlen == 64 && defined(__riscv_atomic) && (__clang_major__ < 10 || (__clang_major__ == 10 && __clang_patchlevel__ < 1))
+#else
+#   define RISCV64_CAS_4 0
+#endif
 
 bool atomic_compare_exchange_4(
     volatile void *ptr,
@@ -13396,9 +13548,9 @@ bool atomic_compare_exchange_16(
     }
     return locked_compare_exchange(16, ptr, expected, &desired);
 }
-#endif // HAS_INT128
+#endif
 
-#endif // HAS_ATOMICS
+#endif
 
 #if HAS_ATOMICS
 
@@ -13419,7 +13571,7 @@ bool atomic_compare_exchange_16(
 // reads, so the routines under the lock write back what was in its place, and
 // at -Os it warns that the old value, which load_object writes, is unset.
 #if !defined(__clang__) && __GNUC__ == 13 && __GNUC_MINOR__ < 3 && __STDC_VERSION__ > 201710L
-#   define KEEP_STORED(object) __asm__ ("" : "+m"(object))
+#   define KEEP_STORED(object) __asm__ volatile ("" : [kept] "+m"(object))
 #else
 #   define KEEP_STORED(object) ((void)0)
 #endif
@@ -13454,8 +13606,8 @@ bool atomic_compare_exchange_16(
 #define FETCH_BUILTIN(op, n) __atomic_fetch_##op
 
 #if WORD_CAS
-// The lock-free paths of the routines of up to 4 bytes loop on
-// word_compare_exchange instead.
+    // The lock-free paths of the routines of up to 4 bytes loop on
+    // word_compare_exchange instead.
 #   define FETCH_WORD(op, n) word_fetch_##op##_##n
 #   define FETCH_OP_WORD(op, apply, n, type, atomic_type) \
         static inline type word_fetch_##op##_##n(volatile atomic_type *p, type val, int model) { \
@@ -13474,9 +13626,10 @@ bool atomic_compare_exchange_16(
         FETCH_OP_WORD(op, apply, n, type, atomic_type)
 #   define FETCH_OP_4(op, apply) FETCH_OP_WORD(op, apply, 4, uint32_t, atomic_u32)
 #elif !defined(__clang__) && __GNUC__ == 16 && __GNUC_MINOR__ == 1 && defined(__mips__)
-// Workaround: GCC 16.1, MIPS: when optimising, it compiles byte and halfword
-// fetch-and-add, -and, -or, and -xor into fetch-nand, so there the lock-free
-// paths of the 1- and 2-byte routines loop on compare-exchanges instead.
+    // Workaround: GCC 16.1, MIPS: when optimising, it compiles byte and
+    // halfword fetch-and-add, -and, -or, and -xor into fetch-nand, so there
+    // the lock-free paths of the 1- and 2-byte routines loop on
+    // compare-exchanges instead.
 #   define FETCH_CAS(op, n) cas_fetch_##op##_##n
 #   define FETCH_OP_NARROW(op, apply, n, type, atomic_type) \
         static inline type cas_fetch_##op##_##n(volatile atomic_type *p, type val, int model) { \
@@ -13491,10 +13644,10 @@ bool atomic_compare_exchange_16(
             return x; \
         } \
         FETCH_OP(op, apply, n, type, atomic_type, unsigned int, FETCH_CAS)
-#else // WORD_CAS
+#else
 #   define FETCH_OP_NARROW(op, apply, n, type, atomic_type) \
         FETCH_OP(op, apply, n, type, atomic_type, unsigned int, FETCH_BUILTIN)
-#endif // WORD_CAS
+#endif
 
 #if !defined(FETCH_OP_4)
 #   define FETCH_OP_4(op, apply) \
@@ -13502,8 +13655,8 @@ bool atomic_compare_exchange_16(
 #endif
 
 #if ATOMIC_HELPERS_16
-// Where the 16-byte builtins cannot be used, the lock-free paths of the
-// 16-byte routines loop on compare_exchange_16 instead.
+    // Where the 16-byte builtins cannot be used, the lock-free paths of the
+    // 16-byte routines loop on compare_exchange_16 instead.
 #   define FETCH_HELPER(op, n) fetch_##op##_##n
 #   define FETCH_OP_16(op, apply) \
         static inline u128 fetch_##op##_16(volatile void *ptr, u128 val, int model) { \
@@ -13600,8 +13753,8 @@ void atomic_signal_fence(memory_order order) {
     __atomic_signal_fence(order);
 }
 
-#endif // __has_include(<stdatomic.h>)
-#endif // !defined(FREESTANDING_LGRT_DISABLE_LIBC_FUNCS) && __STDC_VERSION__ >= 201112L && defined(__has_include)
+#endif
+#endif
 
 // Compilers call these for the __sync builtins, on the sizes they have no
 // inline code for, and on some targets for the __atomic builtins too.
@@ -13685,7 +13838,7 @@ void sync_synchronize(void) {
 }
 #endif
 
-#endif // HAS_ATOMICS
+#endif
 
 // GCC calls this at the end of a compound assignment to an _Atomic
 // floating-point object, with the environment as it was before that, and with
@@ -13704,7 +13857,7 @@ FE_ABI void atomic_feraiseexcept(int excepts) __asm__ (
 );
 
 #if !defined(FREESTANDING_LGRT_ENABLE_FLOAT)
-// Nothing to raise.
+    // Nothing to raise.
 #elif (defined(__i386__) || defined(__x86_64__)) \
    && (defined(__SSE__) \
     || (!defined(__clang__) && !defined(_SOFT_FLOAT) && (!defined(__x86_64__) || __GNUC__ >= 5)))
@@ -13754,7 +13907,7 @@ FE_ABI void atomic_feraiseexcept(int excepts) __asm__ (
 #   define FE_UNDERFLOW ((uint32_t)0x08)
 #   define FE_INEXACT ((uint32_t)0x04)
 #elif defined(__s390__) && (defined(__clang__) || defined(__FP_FAST_FMAF))
-// GCC moves the flags to the low byte of the argument.
+    // GCC moves the flags to the low byte of the argument.
 #   define FE_ALL ((uint32_t)0xf8)
 #   define FE_INVALID ((uint32_t)0x80)
 #   define FE_DIVBYZERO ((uint32_t)0x40)
@@ -13768,58 +13921,55 @@ FE_ABI void atomic_feraiseexcept(int excepts) __asm__ (
 #   define FE_UNDERFLOW ((uint32_t)0x080)
 #   define FE_DIVBYZERO ((uint32_t)0x040)
 #   define FE_INEXACT ((uint32_t)0x020)
-#endif // !defined(FREESTANDING_LGRT_ENABLE_FLOAT)
+#endif
 
 #if defined(FE_ALL)
 
 #if defined(__alpha__)
-
-// These name the flags of the FP_C quadword, which only the operating system
-// reaches, on completing an instruction with /S, as GCC compiles the operation
-// itself: so each gets such an instruction, whatever flags this is built with.
-#define FE_ALPHA(instruction, a, b) do { \
-    __typeof__(a) FE_ALPHA_a = (a); \
-    __typeof__(b) FE_ALPHA_b = (b); \
-    \
-    __asm__ volatile ( \
-        "lds $f10, %0\n\t" \
-        "lds $f11, %1\n\t" \
-        instruction " $f10, $f11, $f12\n\t" \
-        "trapb" \
-        : \
-        : "m"(FE_ALPHA_a), "m"(FE_ALPHA_b) \
-        : "$f10", "$f11", "$f12" \
-    ); \
-} while (0)
-#define FE_DIVIDE(a, b) FE_ALPHA("divs/sui", a, b)
-#define FE_MULTIPLY(a, b) FE_ALPHA("muls/su", a, b)
-#define FE_COMPARE(a, b) FE_ALPHA("cmpteq/su", a, b)
-
+    // These name the flags of the FP_C quadword, which only the operating
+    // system reaches, on completing an instruction with /S, as GCC compiles
+    // the operation itself: so each gets such an instruction, whatever flags
+    // this is built with.
+#   define FE_ALPHA(instruction, a, b) do { \
+        __typeof__(a) FE_ALPHA_a = (a); \
+        __typeof__(b) FE_ALPHA_b = (b); \
+        \
+        __asm__ volatile ( \
+            "lds $f10, %[first]\n\t" \
+            "lds $f11, %[second]\n\t" \
+            instruction " $f10, $f11, $f12\n\t" \
+            "trapb" \
+            : \
+            : [first] "m"(FE_ALPHA_a), [second] "m"(FE_ALPHA_b) \
+            : "$f10", "$f11", "$f12" \
+        ); \
+    } while (0)
+#   define FE_DIVIDE(a, b) FE_ALPHA("divs/sui", a, b)
+#   define FE_MULTIPLY(a, b) FE_ALPHA("muls/su", a, b)
+#   define FE_COMPARE(a, b) FE_ALPHA("cmpteq/su", a, b)
 #elif defined(__arm__)
-
-// GCC rejects floating-point types with -mgeneral-regs-only here, with nothing
-// to tell of it, and leaves assembly alone. A trap that some cores delay to
-// the next instruction of the FPU comes with the last move.
-#define FE_VFP(instruction, a, b) do { \
-    __typeof__(a) FE_VFP_a = (a); \
-    __typeof__(b) FE_VFP_b = (b); \
-    uint32_t FE_VFP_result; \
-    \
-    __asm__ volatile ( \
-        "vmov s14, %1\n\t" \
-        "vmov s15, %2\n\t" \
-        instruction " s14, s14, s15\n\t" \
-        "vmov %0, s14" \
-        : "=r"(FE_VFP_result) \
-        : "r"((uint32_t)FE_VFP_a), "r"((uint32_t)FE_VFP_b) \
-        : "s14", "s15" \
-    ); \
-    (void)FE_VFP_result; \
-} while (0)
-#define FE_DIVIDE(a, b) FE_VFP("vdiv.f32", a, b)
-#define FE_MULTIPLY(a, b) FE_VFP("vmul.f32", a, b)
-
-#else // defined(__alpha__)
+    // GCC rejects floating-point types with -mgeneral-regs-only here, with
+    // nothing to tell of it, and leaves assembly alone. A trap that some cores
+    // delay to the next instruction of the FPU comes with the last move.
+#   define FE_VFP(instruction, a, b) do { \
+        __typeof__(a) FE_VFP_a = (a); \
+        __typeof__(b) FE_VFP_b = (b); \
+        uint32_t FE_VFP_result; \
+        \
+        __asm__ volatile ( \
+            "vmov s14, %[first]\n\t" \
+            "vmov s15, %[second]\n\t" \
+            instruction " s14, s14, s15\n\t" \
+            "vmov %[result], s14" \
+            : [result] "=r"(FE_VFP_result) \
+            : [first] "r"((uint32_t)FE_VFP_a), [second] "r"((uint32_t)FE_VFP_b) \
+            : "s14", "s15" \
+        ); \
+        (void)FE_VFP_result; \
+    } while (0)
+#   define FE_DIVIDE(a, b) FE_VFP("vdiv.f32", a, b)
+#   define FE_MULTIPLY(a, b) FE_VFP("vmul.f32", a, b)
+#else
 
 // Through volatile objects, the compiler can neither fold these nor drop them,
 // whatever flags this is built with.
@@ -13851,7 +14001,7 @@ union fe_float {
     (void)FE_COMPARE_result; \
 } while (0)
 
-#endif // defined(__alpha__)
+#endif
 
 // No operand here is denormal on SuperH, which traps on one.
 __attribute__((__noinline__)) FE_ABI static void fe_operate(uint32_t named) {
@@ -13892,14 +14042,14 @@ FE_ABI void atomic_feraiseexcept(int excepts) {
     {
         uint32_t fpscr;
 
-        __asm__ volatile ("sts fpscr, %0" : "=r"(fpscr));
+        __asm__ volatile ("sts fpscr, %[fpscr]" : [fpscr] "=r"(fpscr));
         fpscr |= named;
-        __asm__ volatile ("lds %0, fpscr" :: "r"(fpscr));
+        __asm__ volatile ("lds %[fpscr], fpscr" :: [fpscr] "r"(fpscr));
     }
 #endif
 }
 
-#endif // defined(FE_ALL)
+#endif
 
 #if defined(__mips16)
 // GCC calls this for the fences of MIPS16, which no instruction does.
@@ -14051,8 +14201,8 @@ static inline u128 aarch64_pair(uint64_t first, uint64_t second) {
             \
             __asm__ volatile ( \
                 ".inst 0x48" lse_a "0" lse_r "c82" \
-                : "+r"(r0), "+r"(r1) \
-                : "r"(r2), "r"(r3), "r"(r4) \
+                : [r0] "+r"(r0), [r1] "+r"(r1) \
+                : [r2] "r"(r2), [r3] "r"(r3), [r4] "r"(r4) \
                 : "memory" \
             ); \
             return aarch64_pair(r0, r1); \
@@ -14088,7 +14238,7 @@ AARCH64_CAS16(rel, "2", "f", "ldx", "stlx", "")
 AARCH64_CAS16(acq_rel, "6", "f", "ldax", "stlx", "")
 AARCH64_CAS16(sync, "6", "f", "ldx", "stlx", "dmb ish")
 
-#endif // HAS_INT128
+#endif
 
 #define AARCH64_SWP(n, type, order, lse_order, ex_order, fence) \
     AARCH64_ROUTINE( \
@@ -14153,7 +14303,7 @@ AARCH64_LDOP_SIZES(ldclr, __atomic_fetch_and, ~val)
 AARCH64_LDOP_SIZES(ldeor, __atomic_fetch_xor, val)
 AARCH64_LDOP_SIZES(ldset, __atomic_fetch_or, val)
 
-#endif // defined(__aarch64__)
+#endif
 
 #if defined(__riscv) && defined(__riscv_xlen) && (__riscv_xlen == 32 || __riscv_xlen == 64)
 
@@ -14221,7 +14371,7 @@ AARCH64_LDOP_SIZES(ldset, __atomic_fetch_or, val)
 #define RISCV_ENTRY(kind, n, f) \
     ".globl __riscv_" #kind "_" #n "\n\t" \
     ".hidden __riscv_" #kind "_" #n "\n\t" \
-    ".type __riscv_" #kind "_" #n ", @function\n\t" \
+    ".type __riscv_" #kind "_" #n ", %function\n\t" \
     "__riscv_" #kind "_" #n ":\n\t" \
     ".size __riscv_" #kind "_" #n ", " \
     ".Lriscv_" #kind "_" #f " - __riscv_" #kind "_" #n "\n\t"
@@ -14241,9 +14391,9 @@ AARCH64_LDOP_SIZES(ldset, __atomic_fetch_or, val)
 // Instructions need 2-byte alignment with the C extension, and 4-byte
 // alignment without.
 #if defined(__riscv_compressed)
-#   define RISCV_ALIGN ".p2align 1\n\t"
+#   define RISCV_ALIGN ".balign 2\n\t"
 #else
-#   define RISCV_ALIGN ".p2align 2\n\t"
+#   define RISCV_ALIGN ".balign 4\n\t"
 #endif
 
 // Each group of entry points that share code(f, n), for an f-byte frame
@@ -14252,7 +14402,7 @@ AARCH64_LDOP_SIZES(ldset, __atomic_fetch_or, val)
 // groups.
 #define RISCV_GROUP(kind, first, text) \
     __asm__ ( \
-        ".pushsection .text.__riscv_" #kind "_" #first ",\"ax\",@progbits\n\t" \
+        ".pushsection .text.__riscv_" #kind "_" #first ",\"ax\",%progbits\n\t" \
         RISCV_ALIGN \
         text \
         ".popsection" \
@@ -14285,7 +14435,7 @@ AARCH64_LDOP_SIZES(ldset, __atomic_fetch_or, val)
         RISCV_GROUP4(kind, code, 4, 5, 6, 7, 32, 8) \
         RISCV_GROUP4(kind, code, 8, 9, 10, 11, 48, 12) \
         RISCV_GROUP1(kind, code, 12, 64, 13)
-#else // defined(__riscv_abi_rve) && __riscv_xlen == 32
+#else
 #   define RISCV_ROUTINES(kind, code) \
         RISCV_GROUP2(kind, code, 0, 1, 16, 2) \
         RISCV_GROUP2(kind, code, 2, 3, 32, 4) \
@@ -14294,12 +14444,12 @@ AARCH64_LDOP_SIZES(ldset, __atomic_fetch_or, val)
         RISCV_GROUP2(kind, code, 8, 9, 80, 10) \
         RISCV_GROUP2(kind, code, 10, 11, 96, 12) \
         RISCV_GROUP1(kind, code, 12, 112, 13)
-#endif // defined(__riscv_abi_rve) && __riscv_xlen == 32
+#endif
 
 RISCV_ROUTINES(save, RISCV_SAVE)
 RISCV_ROUTINES(restore, RISCV_RESTORE)
 
-#endif // defined(__riscv) && defined(__riscv_xlen) && (__riscv_xlen == 32 || __riscv_xlen == 64)
+#endif
 
 #if !defined(FREESTANDING_LGRT_DISABLE_LIBC_FUNCS)
 
@@ -14465,7 +14615,7 @@ STDC_TYPES(STDC_BIT_FLOOR)
 
 STDC_TYPES(STDC_BIT_CEIL)
 
-#endif // !defined(FREESTANDING_LGRT_DISABLE_LIBC_FUNCS)
+#endif
 
 #if defined(__hexagon__)
 
@@ -14478,7 +14628,7 @@ STDC_TYPES(STDC_BIT_CEIL)
 #define HEXAGON_ENTRY(name, end) \
     ".globl " name "\n\t" \
     ".hidden " name "\n\t" \
-    ".type " name ", @function\n\t" \
+    ".type " name ", %function\n\t" \
     name ":\n\t" \
     ".size " name ", " end " - " name "\n\t"
 
@@ -14502,8 +14652,8 @@ STDC_TYPES(STDC_BIT_CEIL)
     HEXAGON_ENTRY(prefix "17" suffix, end)
 
 __asm__ (
-    ".pushsection .text.__save_r16_through_r27,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text.__save_r16_through_r27,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     HEXAGON_ENTRIES("__save_r16_through_r", "", ".Lhexagon_save_end", HEXAGON_STORE)
     "{ " HEXAGON_STORE("r17:16", "8") "; jumpr r31 }\n\t"
     ".Lhexagon_save_end:\n\t"
@@ -14511,8 +14661,8 @@ __asm__ (
 );
 
 __asm__ (
-    ".pushsection .text.__restore_r16_through_r27_and_deallocframe,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text.__restore_r16_through_r27_and_deallocframe,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     HEXAGON_ENTRIES(
         "__restore_r16_through_r", "_and_deallocframe", ".Lhexagon_restore_end", HEXAGON_LOAD
     )
@@ -14524,8 +14674,8 @@ __asm__ (
 // As deallocframe reloads lr, the return address waits in r28.
 __asm__ (
     ".pushsection "
-    ".text.__restore_r16_through_r27_and_deallocframe_before_tailcall,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".text.__restore_r16_through_r27_and_deallocframe_before_tailcall,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     HEXAGON_ENTRIES(
         "__restore_r16_through_r", "_and_deallocframe_before_tailcall",
         ".Lhexagon_restore_before_tailcall_end", HEXAGON_LOAD
@@ -14536,7 +14686,7 @@ __asm__ (
     ".popsection"
 );
 
-#endif // defined(__hexagon__)
+#endif
 
 #if defined(__powerpc__) && !defined(__powerpc64__)
 
@@ -14549,7 +14699,7 @@ __asm__ (
 #define PPC_ENTRY(name, end) \
     ".globl " name "\n\t" \
     ".hidden " name "\n\t" \
-    ".type " name ", @function\n\t" \
+    ".type " name ", %function\n\t" \
     name ":\n\t" \
     ".size " name ", " end " - " name "\n\t"
 
@@ -14606,8 +14756,8 @@ __asm__ (
 #define PPC_REST_GPR(n, w, d) "lwz %r" n ", -" w "(%r11)\n\t"
 
 __asm__ (
-    ".pushsection .text._savegpr_14,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._savegpr_14,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_ENTRIES("_savegpr_", "", ".Lppc_savegpr_end", PPC_SAVE_GPR)
     "blr\n\t"
     ".Lppc_savegpr_end:\n\t"
@@ -14615,8 +14765,8 @@ __asm__ (
 );
 
 __asm__ (
-    ".pushsection .text._restgpr_14,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._restgpr_14,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_ENTRIES("_restgpr_", "", ".Lppc_restgpr_end", PPC_REST_GPR)
     "blr\n\t"
     ".Lppc_restgpr_end:\n\t"
@@ -14624,8 +14774,8 @@ __asm__ (
 );
 
 __asm__ (
-    ".pushsection .text._restgpr_14_x,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._restgpr_14_x,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_ENTRIES("_restgpr_", "_x", ".Lppc_restgpr_x_end", PPC_REST_GPR)
     PPC_EXIT
     ".Lppc_restgpr_x_end:\n\t"
@@ -14650,8 +14800,8 @@ __asm__ (
     "blr\n\t"
 
 __asm__ (
-    ".pushsection .text._save32gpr_14,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._save32gpr_14,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_ENTRIES("_save32gpr_", "", ".Lppc_save32gpr_end", PPC_SAVE_GPR)
     "blr\n\t"
     ".Lppc_save32gpr_end:\n\t"
@@ -14659,8 +14809,8 @@ __asm__ (
 );
 
 __asm__ (
-    ".pushsection .text._rest32gpr_14,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._rest32gpr_14,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_ENTRIES("_rest32gpr_", "", ".Lppc_rest32gpr_end", PPC_REST_GPR)
     "blr\n\t"
     ".Lppc_rest32gpr_end:\n\t"
@@ -14668,8 +14818,8 @@ __asm__ (
 );
 
 __asm__ (
-    ".pushsection .text._rest32gpr_14_x,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._rest32gpr_14_x,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_ENTRIES("_rest32gpr_", "_x", ".Lppc_rest32gpr_x_end", PPC_REST_GPR)
     PPC_EXIT
     ".Lppc_rest32gpr_x_end:\n\t"
@@ -14677,8 +14827,8 @@ __asm__ (
 );
 
 __asm__ (
-    ".pushsection .text._save64gpr_14,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._save64gpr_14,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_ENTRIES("_save64gpr_", "", ".Lppc_save64gpr_end", PPC_SAVE_EV)
     "blr\n\t"
     ".Lppc_save64gpr_end:\n\t"
@@ -14686,8 +14836,8 @@ __asm__ (
 );
 
 __asm__ (
-    ".pushsection .text._rest64gpr_14,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._rest64gpr_14,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_ENTRIES("_rest64gpr_", "", ".Lppc_rest64gpr_end", PPC_REST_EV)
     "blr\n\t"
     ".Lppc_rest64gpr_end:\n\t"
@@ -14695,15 +14845,15 @@ __asm__ (
 );
 
 __asm__ (
-    ".pushsection .text._rest64gpr_14_x,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._rest64gpr_14_x,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_ENTRIES("_rest64gpr_", "_x", ".Lppc_rest64gpr_x_end", PPC_REST_EV)
     PPC_EXIT_EV
     ".Lppc_rest64gpr_x_end:\n\t"
     ".popsection"
 );
 
-#endif // defined(__SPE__)
+#endif
 
 #if !defined(_SOFT_FLOAT) && !defined(__NO_FPRS__) && defined(FREESTANDING_LGRT_ENABLE_FLOAT)
 
@@ -14711,8 +14861,8 @@ __asm__ (
 #define PPC_REST_FPR(n, w, d) "lfd %f" n ", -" d "(%r11)\n\t"
 
 __asm__ (
-    ".pushsection .text._savefpr_14,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._savefpr_14,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_ENTRIES("_savefpr_", "", ".Lppc_savefpr_end", PPC_SAVE_FPR)
     "blr\n\t"
     ".Lppc_savefpr_end:\n\t"
@@ -14720,8 +14870,8 @@ __asm__ (
 );
 
 __asm__ (
-    ".pushsection .text._restfpr_14,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._restfpr_14,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_ENTRIES("_restfpr_", "", ".Lppc_restfpr_end", PPC_REST_FPR)
     "blr\n\t"
     ".Lppc_restfpr_end:\n\t"
@@ -14729,15 +14879,15 @@ __asm__ (
 );
 
 __asm__ (
-    ".pushsection .text._restfpr_14_x,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._restfpr_14_x,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_ENTRIES("_restfpr_", "_x", ".Lppc_restfpr_x_end", PPC_REST_FPR)
     PPC_EXIT
     ".Lppc_restfpr_x_end:\n\t"
     ".popsection"
 );
 
-#endif // !defined(_SOFT_FLOAT) && !defined(__NO_FPRS__) && defined(FREESTANDING_LGRT_ENABLE_FLOAT)
+#endif
 
 #if defined(__ALTIVEC__) && defined(FREESTANDING_LGRT_ENABLE_SIMD)
 
@@ -14780,8 +14930,8 @@ __asm__ (
     "lvx %v" n ", %r11, %r0\n\t"
 
 __asm__ (
-    ".pushsection .text._savevr_20,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._savevr_20,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_VR_ENTRIES("_savevr_", ".Lppc_savevr_end", PPC_SAVE_VR)
     "blr\n\t"
     ".Lppc_savevr_end:\n\t"
@@ -14789,17 +14939,17 @@ __asm__ (
 );
 
 __asm__ (
-    ".pushsection .text._restvr_20,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text._restvr_20,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     PPC_VR_ENTRIES("_restvr_", ".Lppc_restvr_end", PPC_REST_VR)
     "blr\n\t"
     ".Lppc_restvr_end:\n\t"
     ".popsection"
 );
 
-#endif // defined(__ALTIVEC__) && defined(FREESTANDING_LGRT_ENABLE_SIMD)
+#endif
 
-#endif // defined(__powerpc__) && !defined(__powerpc64__)
+#endif
 
 // Except for the Hexagon names, these have special calling conventions, so
 // they are assembly, each changing only the registers its convention allows
@@ -14836,7 +14986,7 @@ void *__hexagon_memcpy_likely_aligned_min32bytes_mult8bytes(
     return __builtin_memcpy(dest, src, n);
 }
 
-#endif // defined(__hexagon__)
+#endif
 
 #if defined(__csky__)
 
@@ -14846,11 +14996,11 @@ void *__hexagon_memcpy_likely_aligned_min32bytes_mult8bytes(
 // of these instructions changes that flag. Entries hold the distance from the
 // table to the case, halved but for words, which are aligned to 4 bytes.
 #define CSKY_BEGIN(name) \
-    ".pushsection .text." name ",\"ax\",@progbits\n\t" \
-    ".p2align 1\n\t" \
+    ".pushsection .text." name ",\"ax\",%progbits\n\t" \
+    ".balign 2\n\t" \
     ".globl " name "\n\t" \
     ".hidden " name "\n\t" \
-    ".type " name ", @function\n\t" \
+    ".type " name ", %function\n\t" \
     name ":\n\t" \
     "subi sp, sp, 4\n\t" \
     "st.w a1, (sp, 0)\n\t"
@@ -14917,7 +15067,7 @@ __asm__ (
 #undef CSKY_END
 #undef CSKY_BEGIN
 
-#endif // defined(__csky__)
+#endif
 
 #if defined(__sh__)
 
@@ -14925,11 +15075,11 @@ __asm__ (
 #define SH_LABEL(name) XSTR(__USER_LABEL_PREFIX__) name
 
 #define SH_BEGIN(name) \
-    ".pushsection .text." name ",\"ax\",@progbits\n\t" \
-    ".p2align 2\n\t" \
+    ".pushsection .text." name ",\"ax\",%progbits\n\t" \
+    ".balign 4\n\t" \
     ".globl " SH_LABEL(name) "\n\t" \
     ".hidden " SH_LABEL(name) "\n\t" \
-    ".type " SH_LABEL(name) ", @function\n\t" \
+    ".type " SH_LABEL(name) ", %function\n\t" \
     SH_LABEL(name) ":\n\t"
 
 #define SH_END(name) \
@@ -14967,7 +15117,7 @@ __asm__ (
         "lds.l @r15+, pr\n\t" \
         "rts\n\t" \
         "nop\n\t" \
-        ".p2align 2\n\t" \
+        ".balign 4\n\t" \
         "3:\n\t" \
         SH_TARGET(SH_LABEL("sh" #name)) \
         SH_END(#name) \
@@ -15010,7 +15160,9 @@ SH_DIVISION(__sdivsi3_i4i, int32_t, divmod32, SH_SAVE_R2_TO_R7, "", SH_RESTORE_R
 // mode bits, which C leaves alone without floating-point types.
 
 SH_DIVISION(
-    __udivsi3_i4, uint32_t, udivmod32,
+    __udivsi3_i4,
+    uint32_t,
+    udivmod32,
     SH_PUSH("r2")
     SH_PUSH("r3")
     SH_PUSH("r6")
@@ -15023,7 +15175,9 @@ SH_DIVISION(
 )
 
 SH_DIVISION(
-    __sdivsi3_i4, int32_t, divmod32,
+    __sdivsi3_i4,
+    int32_t,
+    divmod32,
     SH_PUSH("r0")
     SH_PUSH("r1")
     SH_SAVE_R2_TO_R7
@@ -15037,19 +15191,22 @@ SH_DIVISION(
     SH_POP("r0")
 )
 
-#endif // defined(__SH_FPU_ANY__)
+#endif
 
 // For -mdiv=call-div1 and older CPUs. These keep the normal argument and
 // result registers, so C callers may call them too. __udivsi3 may change only
 // r0, r1, r4, T, and PR, and __sdivsi3 only r0 to r3, T, and PR.
 
 SH_DIVISION(
-    __udivsi3, uint32_t, udivmod32,
+    __udivsi3,
+    uint32_t,
+    udivmod32,
     SH_PUSH("r2")
     SH_PUSH("r3")
     SH_PUSH("r5")
     SH_PUSH("r6")
-    SH_PUSH("r7"), "",
+    SH_PUSH("r7"),
+    "",
     SH_POP("r7")
     SH_POP("r6")
     SH_POP("r5")
@@ -15058,11 +15215,14 @@ SH_DIVISION(
 )
 
 SH_DIVISION(
-    __sdivsi3, int32_t, divmod32,
+    __sdivsi3,
+    int32_t,
+    divmod32,
     SH_PUSH("r4")
     SH_PUSH("r5")
     SH_PUSH("r6")
-    SH_PUSH("r7"), "",
+    SH_PUSH("r7"),
+    "",
     SH_POP("r7")
     SH_POP("r6")
     SH_POP("r5")
@@ -15128,7 +15288,8 @@ SH_STUB(
     SH_PUSH("r1")
     SH_PUSH("r2")
     SH_PUSH("r3")
-    SH_PUSH("r7"), "",
+    SH_PUSH("r7"),
+    "",
     SH_POP("r7")
     SH_POP("r3")
     SH_POP("r2")
@@ -15331,7 +15492,7 @@ int32_t __ashrsi3(int32_t a, int b) {
 // one they do. Both round to nearest and keep denormal numbers, as IEEE 754
 // has them.
 __attribute__((__used__, __section__(".rodata.__fpscr_values")))
-const uint32_t __fpscr_values[2] = {
+const uint32_t __fpscr_values[] = {
 #if defined(__SH4_SINGLE__) || defined(__SH2A_SINGLE__)
     0x00080000, 0x00000000
 #else
@@ -15341,7 +15502,7 @@ const uint32_t __fpscr_values[2] = {
 
 #endif
 
-#endif // defined(__sh__)
+#endif
 
 #if defined(__sparc__) && !defined(__arch64__)
 
@@ -15380,7 +15541,7 @@ uint64_t sparc_umul(uint32_t a, uint32_t b) {
 // A divisor of 0 raises software trap 2.
 static inline void sparc_check_divisor(uint32_t divisor) {
     if (divisor == 0) {
-        __asm__ volatile ("ta 2");
+        __asm__ volatile ("ta 2" ::: "memory");
     }
 }
 
@@ -15408,7 +15569,7 @@ uint32_t sparc_urem(uint32_t a, uint32_t b) {
     return __umodsi3(a, b);
 }
 
-#endif // defined(__sparc__) && !defined(__arch64__)
+#endif
 
 #if defined(__hppa__) && !defined(__LP64__)
 
@@ -15422,11 +15583,11 @@ uint32_t sparc_urem(uint32_t a, uint32_t b) {
 
 #define HPPA_MILLICODE(name, check, f) \
     __asm__ ( \
-        ".pushsection .text." name ",\"ax\",@progbits\n\t" \
-        ".p2align 2\n\t" \
+        ".pushsection .text." name ",\"ax\",%progbits\n\t" \
+        ".balign 4\n\t" \
         ".globl " name "\n\t" \
         ".hidden " name "\n\t" \
-        ".type " name ", @function\n\t" \
+        ".type " name ", %function\n\t" \
         name ":\n\t" \
         check \
         "ldo 128(%r30), %r30\n\t" \
@@ -15469,31 +15630,31 @@ HPPA_MILLICODE("$$mulI", "", "__mulsi3")
 // the remainder is documented to include a dividend of 0.
 
 __asm__ (
-    ".pushsection .text.$$divoI,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text.$$divoI,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     ".globl $$divoI\n\t"
     ".hidden $$divoI\n\t"
-    ".type $$divoI, @function\n\t"
+    ".type $$divoI, %function\n\t"
     "$$divoI:\n\t"
-    "comib,<>,n -1, %r25, 0f\n\t"
+    "comib,<>,n -1, %r25, .Lhppa_divoi_divide\n\t"
     "addo %r26, %r25, %r0\n\t"
-    "0:\n\t"
+    ".Lhppa_divoi_divide:\n\t"
     "b,n $$divI\n\t"
     ".size $$divoI, . - $$divoI\n\t"
     ".popsection"
 );
 
 __asm__ (
-    ".pushsection .text.$$remoI,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text.$$remoI,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     ".globl $$remoI\n\t"
     ".hidden $$remoI\n\t"
-    ".type $$remoI, @function\n\t"
+    ".type $$remoI, %function\n\t"
     "$$remoI:\n\t"
-    "comib,<>,n -1, %r25, 0f\n\t"
+    "comib,<>,n -1, %r25, .Lhppa_remoi_divide\n\t"
     "addo %r26, %r25, %r0\n\t"
     "addit,= 0, %r26, %r0\n\t"
-    "0:\n\t"
+    ".Lhppa_remoi_divide:\n\t"
     "b,n $$remI\n\t"
     ".size $$remoI, . - $$remoI\n\t"
     ".popsection"
@@ -15504,11 +15665,11 @@ __asm__ (
 // to multiply.
 #define HPPA_DIV_BY(kind, n) \
     __asm__ ( \
-        ".pushsection .text.$$div" kind "_" #n ",\"ax\",@progbits\n\t" \
-        ".p2align 2\n\t" \
+        ".pushsection .text.$$div" kind "_" #n ",\"ax\",%progbits\n\t" \
+        ".balign 4\n\t" \
         ".globl $$div" kind "_" #n "\n\t" \
         ".hidden $$div" kind "_" #n "\n\t" \
-        ".type $$div" kind "_" #n ", @function\n\t" \
+        ".type $$div" kind "_" #n ", %function\n\t" \
         "$$div" kind "_" #n ":\n\t" \
         "b $$div" kind "\n\t" \
         "ldi " #n ", %r25\n\t" \
@@ -15549,22 +15710,21 @@ HPPA_DIV_BY("U", 17)
 // set addresses, with its low two bits cleared, a descriptor holding the code
 // address and the value for %r19. It may change only %r1, %r19, %r22, and
 // %r31, and must not touch the stack.
-
 __asm__ (
-    ".pushsection .text.$$dyncall,\"ax\",@progbits\n\t"
-    ".p2align 2\n\t"
+    ".pushsection .text.$$dyncall,\"ax\",%progbits\n\t"
+    ".balign 4\n\t"
     ".globl $$dyncall\n\t"
     ".hidden $$dyncall\n\t"
-    ".type $$dyncall, @function\n\t"
+    ".type $$dyncall, %function\n\t"
     "$$dyncall:\n\t"
     "extru %r22, 30, 1, %r1\n\t"
-    "comib,=,n 0, %r1, 0f\n\t"
+    "comib,=,n 0, %r1, .Lhppa_dyncall_direct\n\t"
     "depi 0, 31, 2, %r22\n\t"
     "ldw 4(%r22), %r19\n\t"
     "ldw 0(%r22), %r1\n\t"
     "bv %r0(%r1)\n\t"
     "nop\n\t"
-    "0:\n\t"
+    ".Lhppa_dyncall_direct:\n\t"
     "bv %r0(%r22)\n\t"
     "nop\n\t"
     ".size $$dyncall, . - $$dyncall\n\t"
@@ -15583,7 +15743,7 @@ uintptr_t __canonicalize_funcptr_for_compare(uintptr_t f) {
     return *(const hppa_word *)(f & ~(uintptr_t)3);
 }
 
-#endif // defined(__hppa__) && !defined(__LP64__)
+#endif
 
 #if defined(__alpha__)
 
@@ -15607,11 +15767,11 @@ uintptr_t __canonicalize_funcptr_for_compare(uintptr_t f) {
     } \
     \
     __asm__ ( \
-        ".pushsection .text." #name ",\"ax\",@progbits\n\t" \
-        ".p2align 2\n\t" \
+        ".pushsection .text." #name ",\"ax\",%progbits\n\t" \
+        ".balign 4\n\t" \
         ".globl " #name "\n\t" \
         ".hidden " #name "\n\t" \
-        ".type " #name ", @function\n\t" \
+        ".type " #name ", %function\n\t" \
         #name ":\n\t" \
         "lda $30, -176($30)\n\t" \
         "stq $0, 0($30)\n\t" \
@@ -15682,7 +15842,7 @@ ALPHA_DIVISION(__reml, "900108", int32_t, __modsi3)
 
 #undef ALPHA_DIVISION
 
-#endif // defined(__alpha__)
+#endif
 
 #if defined(__ARM_EABI__) && defined(__ARM_ARCH_ISA_THUMB)
 
@@ -15715,7 +15875,7 @@ ALPHA_DIVISION(__reml, "900108", int32_t, __modsi3)
     ".pushsection .text." name ",\"ax\",%progbits\n\t" \
     ".syntax unified\n\t" \
     ".thumb\n\t" \
-    ".p2align 2\n\t" \
+    ".balign 4\n\t" \
     ".globl " name "\n\t" \
     ".hidden " name "\n\t" \
     ".type " name ", %function\n\t" \
@@ -15785,7 +15945,7 @@ __asm__ (
     THUMB1_END("__gnu_thumb1_case_si")
 );
 
-#endif // defined(__ARM_EABI__) && defined(__ARM_ARCH_ISA_THUMB)
+#endif
 
 #if defined(__arc__)
 
@@ -15797,7 +15957,7 @@ __asm__ (
 #define ARC_ENTRY(name, end) \
     ".globl " name "\n\t" \
     ".hidden " name "\n\t" \
-    ".type " name ", @function\n\t" \
+    ".type " name ", %function\n\t" \
     name ":\n\t" \
     ".size " name ", " end " - " name "\n\t"
 
@@ -15809,7 +15969,7 @@ __asm__ (
 #if defined(__ARC_RF16__)
 #   define ARC_FIRST "15"
 #   define ARC_HIGH_ENTRIES(prefix, suffix, end, op)
-#else // defined(__ARC_RF16__)
+#else
 #   define ARC_FIRST "25"
 #   define ARC_HIGH_ENTRIES(prefix, suffix, end, op) \
         ARC_ENTRY(prefix "25" suffix, end) \
@@ -15832,7 +15992,7 @@ __asm__ (
         op("r17", "16") \
         ARC_ENTRY(prefix "16" suffix, end) \
         op("r16", "12")
-#endif // defined(__ARC_RF16__)
+#endif
 
 #define ARC_ENTRIES(prefix, suffix, end, op) \
     ARC_HIGH_ENTRIES(prefix, suffix, end, op) \
@@ -15844,8 +16004,8 @@ __asm__ (
 // Opens the section of the family of entry points prefix N suffix, named after
 // the first of them, so that linkers can drop the family if unused.
 #define ARC_SECTION(prefix, suffix) \
-    ".pushsection .text." prefix ARC_FIRST suffix ",\"ax\",@progbits\n\t" \
-    ".p2align 2\n\t"
+    ".pushsection .text." prefix ARC_FIRST suffix ",\"ax\",%progbits\n\t" \
+    ".balign 4\n\t"
 
 #define ARC_STORE(reg, d) "st " reg ", [sp, " d "]\n\t"
 #define ARC_LOAD(reg, d) "ld " reg ", [sp, " d "]\n\t"
@@ -15884,7 +16044,7 @@ __asm__ (
     ".popsection"
 );
 
-#endif // defined(__arc__)
+#endif
 
 #if defined(__MSP430__)
 
@@ -15906,7 +16066,7 @@ __asm__ (
 #define MSP430_ENTRY(name) \
     ".globl " name "\n\t" \
     ".hidden " name "\n\t" \
-    ".type " name ", @function\n\t" \
+    ".type " name ", %function\n\t" \
     name ":\n\t"
 
 #define MSP430_SIZED(name, end) \
@@ -15914,8 +16074,8 @@ __asm__ (
     ".size " name ", " end " - " name "\n\t"
 
 #define MSP430_BEGIN(name) \
-    ".pushsection .text." name ",\"ax\",@progbits\n\t" \
-    ".p2align 1\n\t" \
+    ".pushsection .text." name ",\"ax\",%progbits\n\t" \
+    ".balign 2\n\t" \
     MSP430_ENTRY(name)
 
 #define MSP430_END(name) \
@@ -15982,7 +16142,7 @@ __attribute__((__alias__("__mulhi3"))) int16_t __mspabi_mpyi(int16_t a, int16_t 
 
 __attribute__((__alias__("__mulsi3"))) int32_t __mspabi_mpyl(int32_t a, int32_t b);
 
-#endif // defined(__clang__)
+#endif
 
 #if LGRT_SOFT_FLOAT
 
@@ -16018,7 +16178,7 @@ FP_ALIAS(uint32_t, __mspabi_fltllif, "__floatdisf", (int64_t a))
 FP_ALIAS(uint32_t, __mspabi_fltulf, "__floatunsisf", (uint32_t a))
 FP_ALIAS(uint32_t, __mspabi_fltullf, "__floatundisf", (uint64_t a))
 
-#endif // defined(__clang__)
+#endif
 
 MSP430_FROM_64("__mspabi_cmpd", "__ltdf2")
 
@@ -16073,7 +16233,7 @@ uint64_t __mspabi_fltud(uint16_t a) {
     return __floatunsidf(a);
 }
 
-#endif // LGRT_SOFT_FLOAT
+#endif
 
 int32_t __mspabi_mpysl(int16_t a, int16_t b) {
     return (int32_t)shift_add_mul32((uint32_t)(int32_t)a, (uint32_t)(int32_t)b);
@@ -16188,7 +16348,7 @@ i20 __gnu_mspabi_srap(i20 a, unsigned int n) {
     return a;
 }
 
-#endif // defined(__SIZEOF_INT20__)
+#endif
 
 // Calls a shift in C, which takes the operand where its result goes, and the
 // count on the stack.
@@ -16213,8 +16373,8 @@ MSP430_SHIFT_64("__mspabi_srlll", "__lshrdi3")
 // Epilogues optimised for size jump into this, past the pops of the registers
 // they did not save.
 __asm__ (
-    ".pushsection .text.__mspabi_func_epilog_7,\"ax\",@progbits\n\t"
-    ".p2align 1\n\t"
+    ".pushsection .text.__mspabi_func_epilog_7,\"ax\",%progbits\n\t"
+    ".balign 2\n\t"
     MSP430_SIZED("__mspabi_func_epilog_7", ".Lmsp430_epilogue_end")
     "pop r4\n\t"
     MSP430_SIZED("__mspabi_func_epilog_6", ".Lmsp430_epilogue_end")
@@ -16242,7 +16402,7 @@ __asm__ (
 
 #define MSP430_CRT_STEP(section, name, helper) \
     __asm__ ( \
-        ".pushsection " section ",\"ax\",@progbits\n\t" \
+        ".pushsection " section ",\"ax\",%progbits\n\t" \
         ".globl " name "\n\t" \
         ".hidden " name "\n\t" \
         name ":\n\t" \
@@ -16254,8 +16414,8 @@ __asm__ (
     NO_STACK_PROTECTOR \
     ASM_CALLED __attribute__((__noinline__))
 
-extern char __bssstart[] __attribute__((__weak__));
-extern char __bsssize[] __attribute__((__weak__));
+__attribute__((__weak__)) extern char __bssstart[];
+__attribute__((__weak__)) extern char __bsssize[];
 
 MSP430_CRT_HELPER void msp430_init_bss(void) {
     size_t n = (size_t)__bsssize;
@@ -16267,9 +16427,9 @@ MSP430_CRT_HELPER void msp430_init_bss(void) {
 
 MSP430_CRT_STEP(".crt_0100init_bss", "__crt0_init_bss", "msp430_init_bss")
 
-extern char __datastart[] __attribute__((__weak__));
-extern const char __romdatastart[] __attribute__((__weak__));
-extern char __romdatacopysize[] __attribute__((__weak__));
+__attribute__((__weak__)) extern char __datastart[];
+__attribute__((__weak__)) extern const char __romdatastart[];
+__attribute__((__weak__)) extern char __romdatacopysize[];
 
 MSP430_CRT_HELPER void msp430_movedata(void) {
     size_t n = (size_t)__romdatacopysize;
@@ -16284,8 +16444,8 @@ MSP430_CRT_STEP(".crt_0300movedata", "__crt0_movedata", "msp430_movedata")
 typedef void (*msp430_array_entry)(void);
 
 #define MSP430_RUN_ARRAY(section, name, helper, start, end) \
-    extern msp430_array_entry start[] __attribute__((__weak__)); \
-    extern msp430_array_entry end[] __attribute__((__weak__)); \
+    __attribute__((__weak__)) extern msp430_array_entry start[]; \
+    __attribute__((__weak__)) extern msp430_array_entry end[]; \
     \
     MSP430_CRT_HELPER void helper(void) { \
         for (msp430_array_entry *f = (start); f != (end); f++) { \
@@ -16306,8 +16466,8 @@ MSP430_RUN_ARRAY(
 )
 
 // The exit calls this one, which runs the array backwards.
-extern msp430_array_entry __fini_array_start[] __attribute__((__weak__));
-extern msp430_array_entry __fini_array_end[] __attribute__((__weak__));
+__attribute__((__weak__)) extern msp430_array_entry __fini_array_start[];
+__attribute__((__weak__)) extern msp430_array_entry __fini_array_end[];
 
 __attribute__((__section__(".crt_1000run_fini_array"))) void __crt0_run_fini_array(void) {
     for (msp430_array_entry *f = __fini_array_end; f != __fini_array_start; ) {
@@ -16319,7 +16479,7 @@ __attribute__((__section__(".crt_1000run_fini_array"))) void __crt0_run_fini_arr
 // All that is asked of this one is to exist.
 __attribute__((__section__(".crt_1100run_array"))) void __crt0_run_array(void) {}
 
-#endif // defined(__MSP430__)
+#endif
 
 #if defined(__AVR__)
 
@@ -16396,12 +16556,12 @@ __attribute__((__section__(".crt_1100run_array"))) void __crt0_run_array(void) {
         AVR_STEP_RAMPZ_Z
 #elif defined(__AVR_HAVE_LPMX__)
 #   define AVR_READ(r) "lpm " r ", Z+\n\t"
-#else // defined(__AVR_TINY__)
+#else
 #   define AVR_READ(r) \
         "lpm\n\t" \
         "mov " r ", r0\n\t" \
         "adiw r30, 1\n\t"
-#endif // defined(__AVR_TINY__)
+#endif
 
 // Copies the next byte of flash to X. Stepping RAMPZ:Z takes r0 where only the
 // plain elpm exists, so there the byte goes out first.
@@ -16425,15 +16585,15 @@ __attribute__((__section__(".crt_1100run_array"))) void __crt0_run_array(void) {
 #define AVR_ENTRY(name, end) \
     ".globl " name "\n\t" \
     ".hidden " name "\n\t" \
-    ".type " name ", @function\n\t" \
+    ".type " name ", %function\n\t" \
     name ":\n\t" \
     ".size " name ", " end " - " name "\n\t"
 
 #define AVR_BEGIN(name) \
-    ".pushsection .text." name ",\"ax\",@progbits\n\t" \
+    ".pushsection .text." name ",\"ax\",%progbits\n\t" \
     ".globl " name "\n\t" \
     ".hidden " name "\n\t" \
-    ".type " name ", @function\n\t" \
+    ".type " name ", %function\n\t" \
     name ":\n\t"
 
 #define AVR_END(name) \
@@ -16514,31 +16674,31 @@ static inline uint8_t avr_read_flash(uint32_t address) {
     byte = *(const volatile uint8_t *)(x.words[0] + 0x4000);
 #elif defined(__AVR_HAVE_ELPMX__)
     __asm__ volatile (
-        "out " AVR_RAMPZ ", %1\n\t"
-        "elpm %0, Z\n\t"
+        "out " AVR_RAMPZ ", %[high]\n\t"
+        "elpm %[byte], Z\n\t"
         AVR_CLEAR_RAMPZ
-        : "=r"(byte)
-        : "r"(x.bytes[2]), "z"(x.words[0])
+        : [byte] "=r"(byte)
+        : [high] "r"(x.bytes[2]), [address] "z"(x.words[0])
     );
 #elif defined(__AVR_HAVE_ELPM__)
     __asm__ volatile (
-        "out " AVR_RAMPZ ", %1\n\t"
+        "out " AVR_RAMPZ ", %[high]\n\t"
         "elpm\n\t"
-        "mov %0, r0\n\t"
+        "mov %[byte], r0\n\t"
         AVR_CLEAR_RAMPZ
-        : "=r"(byte)
-        : "r"(x.bytes[2]), "z"(x.words[0])
+        : [byte] "=r"(byte)
+        : [high] "r"(x.bytes[2]), [address] "z"(x.words[0])
     );
 #elif defined(__AVR_HAVE_LPMX__)
-    __asm__ volatile ("lpm %0, Z" : "=r"(byte) : "z"(x.words[0]));
-#else // defined(__AVR_TINY__)
+    __asm__ volatile ("lpm %[byte], Z" : [byte] "=r"(byte) : [address] "z"(x.words[0]));
+#else
     __asm__ volatile (
         "lpm\n\t"
-        "mov %0, r0"
-        : "=r"(byte)
-        : "z"(x.words[0])
+        "mov %[byte], r0"
+        : [byte] "=r"(byte)
+        : [address] "z"(x.words[0])
     );
-#endif // defined(__AVR_TINY__)
+#endif
     return byte;
 }
 
@@ -16552,7 +16712,7 @@ static inline uint8_t avr_read_flash(uint32_t address) {
 #define AVR_STARTUP AVR_HELPER NO_STACK_PROTECTOR
 
 #define AVR_STEP(section, name, helper) \
-    ".pushsection " section ",\"ax\",@progbits\n\t" \
+    ".pushsection " section ",\"ax\",%progbits\n\t" \
     ".globl " name "\n\t" \
     ".hidden " name "\n\t" \
     name ":\n\t" \
@@ -16561,16 +16721,17 @@ static inline uint8_t avr_read_flash(uint32_t address) {
 
 // The high byte of a symbol in flash, which C has no way of saying.
 #if defined(__AVR_HAVE_ELPM__)
-#   define AVR_FLASH_HIGH(high, symbol) __asm__ ("ldi %0, hh8(" symbol ")" : "=d"(high))
+#   define AVR_FLASH_HIGH(high, symbol) \
+        __asm__ volatile ("ldi %[value], hh8(" symbol ")" : [value] "=d"(high))
 #else
 #   define AVR_FLASH_HIGH(high, symbol) ((high) = 0)
 #endif
 
-extern char __data_start[] __attribute__((__weak__));
-extern char __data_end[] __attribute__((__weak__));
-extern const char __data_load_start[] __attribute__((__weak__));
-extern char __bss_start[] __attribute__((__weak__));
-extern char __bss_end[] __attribute__((__weak__));
+__attribute__((__weak__)) extern char __data_start[];
+__attribute__((__weak__)) extern char __data_end[];
+__attribute__((__weak__)) extern const char __data_load_start[];
+__attribute__((__weak__)) extern char __bss_start[];
+__attribute__((__weak__)) extern char __bss_end[];
 
 AVR_STARTUP void avr_copy_data(void) {
     union avr_words from;
@@ -16600,10 +16761,10 @@ __asm__ (
 
 // Constructors run from the last to the first, and destructors in order.
 
-extern const char __ctors_start[] __attribute__((__weak__));
-extern const char __ctors_end[] __attribute__((__weak__));
-extern const char __dtors_start[] __attribute__((__weak__));
-extern const char __dtors_end[] __attribute__((__weak__));
+__attribute__((__weak__)) extern const char __ctors_start[];
+__attribute__((__weak__)) extern const char __ctors_end[];
+__attribute__((__weak__)) extern const char __dtors_start[];
+__attribute__((__weak__)) extern const char __dtors_end[];
 
 static inline void avr_call_from_flash(uint32_t address) {
     union avr_words entry;
@@ -16780,7 +16941,17 @@ AVR_UDIVMOD(uint16_t, int16_t, avr_udivmod16)
 AVR_UDIVMOD(uint32_t, int32_t, avr_udivmod32)
 
 // The signed ones negate what they give according to these, on magnitudes.
-#define AVR_MAGNITUDE(T, x) ((x) < 0 ? (T)((T)0 - (T)(x)) : (T)(x))
+static inline uint8_t avr_magnitude8(int8_t x) {
+    return x < 0 ? (uint8_t)((uint8_t)0 - (uint8_t)x) : (uint8_t)x;
+}
+
+static inline uint16_t avr_magnitude16(int16_t x) {
+    return x < 0 ? (uint16_t)((uint16_t)0 - (uint16_t)x) : (uint16_t)x;
+}
+
+static inline uint32_t avr_magnitude32(int32_t x) {
+    return x < 0 ? (uint32_t)0 - (uint32_t)x : (uint32_t)x;
+}
 
 union avr_divmod8 {
     uint16_t whole;
@@ -16804,7 +16975,7 @@ AVR_HELPER uint16_t avr__udivmodqi4(uint8_t a, uint8_t b) {
 AVR_HELPER uint16_t avr__divmodqi4(int8_t a, int8_t b) {
     union avr_divmod8 x;
 
-    x.whole = avr_divide8(AVR_MAGNITUDE(uint8_t, a), AVR_MAGNITUDE(uint8_t, b));
+    x.whole = avr_divide8(avr_magnitude8(a), avr_magnitude8(b));
     if ((a ^ b) < 0) {
         x.parts[0] = (uint8_t)((uint8_t)0 - x.parts[0]);
     }
@@ -16836,7 +17007,7 @@ AVR_HELPER uint32_t avr__udivmodhi4(uint16_t a, uint16_t b) {
 AVR_HELPER uint32_t avr__divmodhi4(int16_t a, int16_t b) {
     union avr_words x;
 
-    x.whole = avr_divide16(AVR_MAGNITUDE(uint16_t, a), AVR_MAGNITUDE(uint16_t, b));
+    x.whole = avr_divide16(avr_magnitude16(a), avr_magnitude16(b));
     if ((a ^ b) < 0) {
         x.words[0] = (uint16_t)((uint16_t)0 - x.words[0]);
     }
@@ -16902,9 +17073,7 @@ AVR_HELPER void avr__udivmodsi4(struct avr_operands *v) {
 AVR_HELPER void avr__divmodsi4(struct avr_operands *v) {
     int32_t a = (int32_t)v->first;
     int32_t b = (int32_t)v->second;
-    uint32_t q = avr_udivmod32(
-        AVR_MAGNITUDE(uint32_t, a), AVR_MAGNITUDE(uint32_t, b), 32, &v->first
-    );
+    uint32_t q = avr_udivmod32(avr_magnitude32(a), avr_magnitude32(b), 32, &v->first);
 
     v->second = (a ^ b) < 0 ? (uint32_t)0 - q : q;
     if (a < 0) {
@@ -16925,7 +17094,7 @@ __asm__ (
     "ret\n\t"
     AVR_END("__mulqi3")
 );
-#else // defined(__AVR_HAVE_MUL__)
+#else
 AVR_HELPER uint8_t avr__mulqi3(uint8_t a, uint8_t b) {
     uint8_t r = 0;
 
@@ -16947,7 +17116,7 @@ AVR_STUB(
     AVR_POP_18_TO_23
     "pop r25\n\t"
 )
-#endif // defined(__AVR_HAVE_MUL__)
+#endif
 
 // r25:r24 * r23:r22, returning in r25:r24.
 #if defined(__AVR_HAVE_MUL__)
@@ -16964,7 +17133,7 @@ __asm__ (
     "ret\n\t"
     AVR_END("__mulhi3")
 );
-#else // defined(__AVR_HAVE_MUL__)
+#else
 AVR_HELPER uint16_t avr__mulhi3(uint16_t a, uint16_t b) {
     uint16_t r = 0;
 
@@ -16980,7 +17149,7 @@ AVR_HELPER uint16_t avr__mulhi3(uint16_t a, uint16_t b) {
 }
 
 AVR_STUB("__mulhi3", "avr__mulhi3", AVR_PUSH_18_TO_23, AVR_POP_18_TO_23)
-#endif // defined(__AVR_HAVE_MUL__)
+#endif
 
 #if !defined(__AVR_TINY__)
 
@@ -17023,7 +17192,7 @@ int32_t __ashrsi3(int32_t a, uint8_t n) {
     return (int32_t)x.whole;
 }
 
-#endif // defined(__clang__) && __clang_major__ < 13
+#endif
 
 // Each operates on r25:r18 in place, taking r17:r10 where it takes more.
 
@@ -17199,7 +17368,7 @@ static inline uint64_t avr_wide_product(uint32_t a, uint32_t b) {
     return wide_mul32(a, b);
 }
 
-#else // defined(__AVR_HAVE_MUL__)
+#else
 
 AVR_HELPER uint32_t avr__mulsi3(uint32_t a, uint32_t b) {
     return shift_add_mul32(a, b);
@@ -17224,7 +17393,7 @@ static inline uint64_t avr_wide_product(uint32_t a, uint32_t b) {
     return JOIN_32(high, a);
 }
 
-#endif // defined(__AVR_HAVE_MUL__)
+#endif
 
 AVR_STUB("__mulsi3", "avr__mulsi3", AVR_PUSH_18_TO_21, AVR_POP_18_TO_21)
 
@@ -17277,9 +17446,7 @@ AVR_HELPER void avr__divmodpsi4(struct avr_operands *v) {
     int32_t a = (int32_t)(v->first << 8) >> 8;
     int32_t b = (int32_t)(v->second << 8) >> 8;
     uint32_t r;
-    uint32_t q = avr_udivmod32(
-        AVR_MAGNITUDE(uint32_t, a) << 8, AVR_MAGNITUDE(uint32_t, b), 24, &r
-    );
+    uint32_t q = avr_udivmod32(avr_magnitude32(a) << 8, avr_magnitude32(b), 24, &r);
 
     v->first = avr_keep_top(v->first, (a ^ b) < 0 ? (uint32_t)0 - q : q);
     v->second = avr_keep_top(v->second, a < 0 ? (uint32_t)0 - r : r);
@@ -17320,15 +17487,15 @@ __asm__ (
     AVR_BEGIN("__mulhisi3")
     AVR_CALL("__umulhisi3")
     "sbrs r19, 7\n\t"
-    "rjmp 1f\n\t"
+    "rjmp .Lavr_mulhisi3_r27\n\t"
     "sub r24, r26\n\t"
     "sbc r25, r27\n\t"
-    "1:\n\t"
+    ".Lavr_mulhisi3_r27:\n\t"
     "sbrs r27, 7\n\t"
-    "rjmp 2f\n\t"
+    "rjmp .Lavr_mulhisi3_return\n\t"
     "sub r24, r18\n\t"
     "sbc r25, r19\n\t"
-    "2:\n\t"
+    ".Lavr_mulhisi3_return:\n\t"
     "ret\n\t"
     AVR_END("__mulhisi3")
 );
@@ -17338,10 +17505,10 @@ __asm__ (
     AVR_BEGIN("__usmulhisi3")
     AVR_CALL("__umulhisi3")
     "sbrs r27, 7\n\t"
-    "rjmp 1f\n\t"
+    "rjmp .Lavr_usmulhisi3_return\n\t"
     "sub r24, r18\n\t"
     "sbc r25, r19\n\t"
-    "1:\n\t"
+    ".Lavr_usmulhisi3_return:\n\t"
     "ret\n\t"
     AVR_END("__usmulhisi3")
 );
@@ -17408,7 +17575,7 @@ __asm__ (
     AVR_END("__mulsqipsi3")
 );
 
-#else // defined(__AVR_HAVE_MUL__)
+#else
 
 // The fractional multiplications, for the cores without their instructions:
 // r24 * r25, with r24 signed in the signed ones, shifted left by one,
@@ -17416,40 +17583,40 @@ __asm__ (
 // which adds the other operand to the upper half of the product. r26 and the
 // zero register are the multiplicand until the end.
 __asm__ (
-    ".pushsection .text.__fmul,\"ax\",@progbits\n\t"
+    ".pushsection .text.__fmul,\"ax\",%progbits\n\t"
     AVR_ENTRY("__fmul", ".Lavr_fmul_end")
-    "rcall 3f\n\t"
-    "rjmp 2f\n\t"
+    "rcall .Lavr_fmul_core\n\t"
+    "rjmp .Lavr_fmul_shift\n\t"
     AVR_ENTRY("__fmuls", ".Lavr_fmul_end")
-    "rcall 3f\n\t"
+    "rcall .Lavr_fmul_core\n\t"
     "sbrc r25, 7\n\t"
     "sub r23, r24\n\t"
-    "rjmp 1f\n\t"
+    "rjmp .Lavr_fmul_signed_r24\n\t"
     AVR_ENTRY("__fmulsu", ".Lavr_fmul_end")
-    "rcall 3f\n\t"
-    "1:\n\t"
+    "rcall .Lavr_fmul_core\n\t"
+    ".Lavr_fmul_signed_r24:\n\t"
     "sbrc r24, 7\n\t"
     "sub r23, r25\n\t"
-    "2:\n\t"
+    ".Lavr_fmul_shift:\n\t"
     "lsl r22\n\t"
     "rol r23\n\t"
     "ret\n\t"
-    "3:\n\t"
+    ".Lavr_fmul_core:\n\t"
     "push r26\n\t"
     "mov r26, r24\n\t"
     "mov r0, r25\n\t"
     "clr r22\n\t"
     "clr r23\n\t"
-    "4:\n\t"
+    ".Lavr_fmul_loop:\n\t"
     "lsr r0\n\t"
-    "brcc 5f\n\t"
+    "brcc .Lavr_fmul_next\n\t"
     "add r22, r26\n\t"
     "adc r23, r1\n\t"
-    "5:\n\t"
+    ".Lavr_fmul_next:\n\t"
     "lsl r26\n\t"
     "rol r1\n\t"
     "tst r0\n\t"
-    "brne 4b\n\t"
+    "brne .Lavr_fmul_loop\n\t"
     "clr r1\n\t"
     "pop r26\n\t"
     "ret\n\t"
@@ -17457,7 +17624,7 @@ __asm__ (
     ".popsection"
 );
 
-#endif // defined(__AVR_HAVE_MUL__)
+#endif
 
 // These load r22 upwards from flash at Z, or at r21:Z, whose top bit tells
 // that it points to data memory instead.
@@ -17560,7 +17727,7 @@ AVR_FLASH_LOADS(4)
     AVR_CLEAR_RAMPZ
 
 __asm__ (
-    ".pushsection .text.__movmemf_qi,\"ax\",@progbits\n\t"
+    ".pushsection .text.__movmemf_qi,\"ax\",%progbits\n\t"
     AVR_ENTRY("__movmemf_qi", ".Lavr_movmemf_end")
     "push r25\n\t"
     "clr r25\n\t"
@@ -17576,7 +17743,7 @@ __asm__ (
 );
 
 __asm__ (
-    ".pushsection .text.__movmemx_qi,\"ax\",@progbits\n\t"
+    ".pushsection .text.__movmemx_qi,\"ax\",%progbits\n\t"
     AVR_ENTRY("__movmemx_qi", ".Lavr_movmemx_end")
     "push r25\n\t"
     "clr r25\n\t"
@@ -17586,10 +17753,10 @@ __asm__ (
     AVR_ENTRY("__movmemx_hi", ".Lavr_movmemx_end")
     AVR_COPY_SAVE
     "sbrc r23, 7\n\t"
-    "rjmp 2f\n\t"
+    "rjmp .Lavr_movmemx_data\n\t"
     AVR_COPY_FLASH
     "rjmp 3f\n\t"
-    "2:\n\t"
+    ".Lavr_movmemx_data:\n\t"
     AVR_COPY_LOOP(
         "ld r0, Z+\n\t"
         "st X+, r0\n\t"
@@ -17622,7 +17789,7 @@ uint16_t __strlen_memx(uint32_t address) {
     return n;
 }
 
-#endif // !defined(__AVR_TINY__)
+#endif
 
 // Sets the stack pointer from Y, where that takes no masking of interrupts:
 // XMEGA cores keep them off after a write of the stack pointer, and it is one
@@ -17717,7 +17884,7 @@ __asm__ (
     AVR_END("__epilogue_restores__")
 );
 
-#endif // defined(AVR_SET_SP)
+#endif
 
 // GCC dispatches jump tables through this, with the word address of the entry
 // in Z, the high byte of it in r24 on cores with a 3-byte program counter, and
@@ -17769,7 +17936,7 @@ __asm__ (
     AVR_END("__tablejump2__")
 );
 
-#endif // !defined(__AVR_TINY__)
+#endif
 
 // Fixed-point routines with conventions of their own. A few instructions serve
 // where another routine does the work, and the rest save what C may change, as
@@ -17793,7 +17960,7 @@ __asm__ (
 
 // Saturating, in r25:r24 and in r25:r22, with nothing else changed.
 __asm__ (
-    ".pushsection .text.__ssabs_2,\"ax\",@progbits\n\t"
+    ".pushsection .text.__ssabs_2,\"ax\",%progbits\n\t"
     AVR_ENTRY("__ssabs_2", ".Lavr_ssabs_2_end")
     "sbrs r25, 7\n\t"
     "ret\n\t"
@@ -17801,28 +17968,28 @@ __asm__ (
     "com r25\n\t"
     "neg r24\n\t"
     "sbci r25, -1\n\t"
-    "brvc 1f\n\t"
+    "brvc .Lavr_ssabs_2_return\n\t"
     "subi r24, 1\n\t"
     "sbci r25, 0\n\t"
-    "1:\n\t"
+    ".Lavr_ssabs_2_return:\n\t"
     "ret\n\t"
     ".Lavr_ssabs_2_end:\n\t"
     ".popsection"
 );
 
 __asm__ (
-    ".pushsection .text.__ssabs_4,\"ax\",@progbits\n\t"
+    ".pushsection .text.__ssabs_4,\"ax\",%progbits\n\t"
     AVR_ENTRY("__ssabs_4", ".Lavr_ssabs_4_end")
     "sbrs r25, 7\n\t"
     "ret\n\t"
     AVR_ENTRY("__ssneg_4", ".Lavr_ssabs_4_end")
     AVR_NEG4("r25", "r24", "r23", "r22")
-    "brvc 1f\n\t"
+    "brvc .Lavr_ssabs_4_return\n\t"
     "subi r22, 1\n\t"
     "sbci r23, 0\n\t"
     "sbci r24, 0\n\t"
     "sbci r25, 0\n\t"
-    "1:\n\t"
+    ".Lavr_ssabs_4_return:\n\t"
     "ret\n\t"
     ".Lavr_ssabs_4_end:\n\t"
     ".popsection"
@@ -17933,7 +18100,7 @@ AVR_FX_MUL16("__muluha3", "__umulhisi3", __UHA_FBIT__)
 AVR_FX_MUL32("__mulsa3", "__mulsidi3", __SA_FBIT__)
 AVR_FX_MUL32("__mulusa3", "__umulsidi3", __USA_FBIT__)
 
-#else // defined(__AVR_HAVE_MUL__)
+#else
 
 // r24 * r22, both unsigned, returning in r25:r24.
 __asm__ (
@@ -17962,14 +18129,14 @@ __asm__ (
     "rol r25\n\t"
     "mov r23, r25\n\t"
     "dec r23\n\t"
-    "brvs 1f\n\t"
+    "brvs .Lavr_mulqq3_return\n\t"
     "inc r23\n\t"
-    "1:\n\t"
+    ".Lavr_mulqq3_return:\n\t"
     "ret\n\t"
     AVR_END("__mulqq3")
 );
 
-#endif // defined(__AVR_HAVE_MUL__)
+#endif
 
 // r25 / r22, returning in r24, with r25 alone changed but for that.
 #define AVR_FX_DIV8(name, F, is_signed) \
@@ -18035,7 +18202,6 @@ AVR_FX_DIV16(__udivuha3, __UHA_FBIT__, false)
     "pop r21\n\t"
 
 #if defined(__AVR_TINY__)
-
 #   if defined(__AVR_HAVE_8BIT_SP__) || defined(__AVR_SP8__)
 #       define AVR_FX_DIVISOR_HIGH "clr r21\n\t"
 #   else
@@ -18056,17 +18222,14 @@ AVR_FX_DIV16(__udivuha3, __UHA_FBIT__, false)
             "sbci r21, -1\n\t", \
             AVR_FX_DIV32_POP \
         )
-
-#else // defined(__AVR_TINY__)
-
+#else
 #   define AVR_FX_DIV32(name, F, is_signed) \
         AVR_HELPER uint32_t avr##name(uint32_t a, uint32_t b) { \
             return fx_shared_div32(a, b, FX_PACK(32, F, is_signed, false)); \
         } \
         \
         AVR_STUB(#name, "avr" #name, AVR_FX_DIV32_PUSH, AVR_FX_DIV32_POP)
-
-#endif // defined(__AVR_TINY__)
+#endif
 
 AVR_FX_DIV32(__divsa3, __SA_FBIT__, true)
 AVR_FX_DIV32(__udivusa3, __USA_FBIT__, false)
@@ -18190,8 +18353,8 @@ AVR_FX_8_BYTES_STUB("__ussubudq3", ussub)
 AVR_FX_8_BYTES_STUB("__ussubuda3", ussub)
 AVR_FX_8_BYTES_STUB("__ussubuta3", ussub)
 
-#endif // !defined(__AVR_TINY__)
+#endif
 
-#endif // !defined(__clang__) && defined(__QQ_FBIT__)
+#endif
 
-#endif // defined(__AVR__)
+#endif
