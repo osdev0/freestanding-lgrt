@@ -4195,59 +4195,110 @@ TF_TO(__fixunstfdi, uint64_t, tf_to_unsdi(x))
 // GCC passes long double to these in two integer registers, the low word
 // first, $16 and $17 and then $18 and $19, and otherwise calls them as it does
 // any other function. Those that give a long double give it in $16 and $17,
-// which C cannot do, so these leave it in those registers on their way out,
-// which epilogues do not touch.
+// which C cannot, so their entries call a C core with a pointer to space on
+// the stack for it, in the argument after the operands, and load it from
+// there. Those that give a double or a float give it in $f0 and in $0 both, as
+// no macro tells -mno-fp-regs, which takes $0, from -msoft-float, and their
+// entries copy the core's result from $0 to $f0 through the stack.
+//
+// A caller that shares $29 skips what loads it, and .prologue is how it knows.
+// The sequence numbers must be unique in the file, where the compiler goes up
+// from 1 for its own.
 //
 // The argument after the operands of some of these is a rounding mode, set by
 // -mfp-rounding-mode: 2 by default for to nearest, and 1, 0, or 4 for towards
 // minus infinity, towards zero, or dynamic. Nothing reads it, and all of these
 // round to nearest.
-#define OTS_RETURN_QUAD(value) do { \
-    __typeof__(value) OTS_RETURN_QUAD_value = (value); \
-    register uint64_t OTS_RETURN_QUAD_low __asm__ ("$16") = OTS_RETURN_QUAD_value.low; \
-    register uint64_t OTS_RETURN_QUAD_high __asm__ ("$17") = OTS_RETURN_QUAD_value.high; \
-    \
-    __asm__ volatile ("" :: [low] "r"(OTS_RETURN_QUAD_low), [high] "r"(OTS_RETURN_QUAD_high)); \
-} while (0)
+#define OTS_ENTRY(name, sequence, core, setup, finish) \
+    __asm__ ( \
+        ".pushsection .text." #name ",\"ax\",%progbits\n\t" \
+        ".balign 4\n\t" \
+        ".globl " #name "\n\t" \
+        ".ent " #name "\n\t" \
+        #name ":\n\t" \
+        ".frame $30, 32, $26, 0\n\t" \
+        ".mask 0x04000000, -32\n\t" \
+        "ldah $29, 0($27) !gpdisp!" sequence "\n\t" \
+        "lda $29, 0($29) !gpdisp!" sequence "\n\t" \
+        "lda $30, -32($30)\n\t" \
+        "stq $26, 0($30)\n\t" \
+        ".prologue 1\n\t" \
+        setup \
+        "ldq $27, " #core "($29) !literal\n\t" \
+        "jsr $26, ($27), " #core "\n\t" \
+        "ldq $26, 0($30)\n\t" \
+        finish \
+        "lda $30, 32($30)\n\t" \
+        "ret $31, ($26), 1\n\t" \
+        ".end " #name "\n\t" \
+        ".popsection" \
+    );
 
-#define OTS_ARITHMETIC(name, value) \
-    void name(uint64_t a_low, uint64_t a_high, uint64_t b_low, uint64_t b_high) { \
+#define OTS_QUAD_RESULT \
+    "ldq $16, 16($30)\n\t" \
+    "ldq $17, 24($30)\n\t"
+
+#define OTS_ARITHMETIC(name, sequence, core, value) \
+    ASM_CALLED void core( \
+        uint64_t a_low, \
+        uint64_t a_high, \
+        uint64_t b_low, \
+        uint64_t b_high, \
+        struct wide *r \
+    ) { \
         struct wide x = wide_make(a_high, a_low); \
         struct wide y = wide_make(b_high, b_low); \
         \
-        OTS_RETURN_QUAD(value); \
-    }
+        *r = (value); \
+    } \
+    \
+    OTS_ENTRY(name, sequence, core, "lda $20, 16($30)\n\t", OTS_QUAD_RESULT)
 
-OTS_ARITHMETIC(_OtsAddX, tf_add(x, y))
-OTS_ARITHMETIC(_OtsSubX, tf_sub(x, y))
-OTS_ARITHMETIC(_OtsMulX, tf_mul(x, y))
-OTS_ARITHMETIC(_OtsDivX, tf_div(x, y))
+OTS_ARITHMETIC(_OtsAddX, "900201", ots_add, tf_add(x, y))
+OTS_ARITHMETIC(_OtsSubX, "900202", ots_sub, tf_sub(x, y))
+OTS_ARITHMETIC(_OtsMulX, "900203", ots_mul, tf_mul(x, y))
+OTS_ARITHMETIC(_OtsDivX, "900204", ots_div, tf_div(x, y))
 
-void _OtsCvtQX(int64_t i) {
-    OTS_RETURN_QUAD(tf_from_di(i));
+ASM_CALLED void ots_from_signed(int64_t i, struct wide *r) {
+    *r = tf_from_di(i);
 }
 
-void _OtsCvtQUX(uint64_t i) {
-    OTS_RETURN_QUAD(tf_float_di(0, i));
+OTS_ENTRY(_OtsCvtQX, "900205", ots_from_signed, "lda $17, 16($30)\n\t", OTS_QUAD_RESULT)
+
+ASM_CALLED void ots_from_unsigned(uint64_t i, struct wide *r) {
+    *r = tf_float_di(0, i);
 }
 
-// The double comes in $f16, and floating-point types stay out of these, for
-// -mno-fp-regs. Nothing has changed that register yet where this reads it.
-void _OtsConvertFloatTX(void) {
-    uint64_t bits;
+OTS_ENTRY(_OtsCvtQUX, "900206", ots_from_unsigned, "lda $17, 16($30)\n\t", OTS_QUAD_RESULT)
 
-    __asm__ volatile ("stt $f16, %[bits]" : [bits] "=m"(bits));
-    OTS_RETURN_QUAD(tf_from_df(bits));
+// The double comes in $f16, which the entry passes on in $16, so that
+// floating-point types stay out of the core, for -mno-fp-regs.
+ASM_CALLED void ots_from_double(uint64_t bits, struct wide *r) {
+    *r = tf_from_df(bits);
 }
 
-// The double goes back in $f0, or in $0 with -mno-fp-regs, which no macro
-// tells from -msoft-float, so it goes in both.
-uint64_t _OtsConvertFloatXT(uint64_t low, uint64_t high) {
-    uint64_t bits = tf_to_df(wide_make(high, low));
+OTS_ENTRY(
+    _OtsConvertFloatTX,
+    "900207",
+    ots_from_double,
+    "stt $f16, 16($30)\n\t"
+    "ldq $16, 16($30)\n\t"
+    "lda $17, 16($30)\n\t",
+    OTS_QUAD_RESULT
+)
 
-    __asm__ volatile ("ldt $f0, %[bits]" :: [bits] "m"(bits));
-    return bits;
+ASM_CALLED uint64_t ots_to_double(uint64_t low, uint64_t high) {
+    return tf_to_df(wide_make(high, low));
 }
+
+OTS_ENTRY(
+    _OtsConvertFloatXT,
+    "900208",
+    ots_to_double,
+    "",
+    "stq $0, 16($30)\n\t"
+    "ldt $f0, 16($30)\n\t"
+)
 
 // With -msoft-float or -mno-fp-regs, GCC calls this for float, with long
 // double as C passes it, by pointer, and the result as above, in the form that
@@ -4258,12 +4309,18 @@ FP_STICKY_SHIFT(sf, uint32_t, 23)
 FP_ROUND_PACK(sf, uint32_t, 8, 23)
 WIDE_TRUNC_BITS(sf, uint32_t, 8, 23, tf, 32767, 112)
 
-int32_t __trunctfsf2(const quad_value *a) {
-    int32_t bits = (int32_t)tf_to_sf(tf_to_bits(*a));
-
-    __asm__ volatile ("lds $f0, %[bits]" :: [bits] "m"(bits));
-    return bits;
+ASM_CALLED int32_t ots_to_float(const quad_value *a) {
+    return (int32_t)tf_to_sf(tf_to_bits(*a));
 }
+
+OTS_ENTRY(
+    __trunctfsf2,
+    "900209",
+    ots_to_float,
+    "",
+    "stl $0, 16($30)\n\t"
+    "lds $f0, 16($30)\n\t"
+)
 
 #endif
 
