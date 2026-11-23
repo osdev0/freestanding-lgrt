@@ -2235,9 +2235,13 @@ int64_t __aeabi_uwrite8(int64_t value, void *address) {
 // Workaround: GCC 13, Xtensa, optimising for size: it crashes on "+g" here.
 // Clang 6 to 8, 64-bit SPARC: it keeps only the low 32 bits of a 64-bit value
 // that it puts in a register for asm, so the values stay in memory there.
+// Clang 17 to 23, m68k: it cannot put a 64-bit value in registers for asm, so
+// the values stay in memory there too.
 #if !defined(__clang__) && defined(__XTENSA__) && __GNUC__ == 13
 #   define FP_HIDDEN "+r"
 #elif defined(__clang__) && __clang_major__ < 9 && defined(__sparc__) && defined(__arch64__)
+#   define FP_HIDDEN "+m"
+#elif defined(__clang__) && __clang_major__ >= 17 && defined(__m68k__)
 #   define FP_HIDDEN "+m"
 #else
 #   define FP_HIDDEN "+g"
