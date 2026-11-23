@@ -49,6 +49,10 @@
 // FREESTANDING_LGRT_DISABLE_LIBC_FUNCS leaves out the functions of the C
 // library: those of <stdatomic.h> and <stdbit.h>.
 //
+// FREESTANDING_LGRT_DISABLE_LIBATOMIC_FUNCS leaves out the routines of
+// libatomic, the __atomic ones, for programs that provide their own: the
+// __sync routines, which build on them, then call those of the program.
+//
 // The other macros are internal: they follow from these, the compiler, and the
 // target, and are not for defining.
 
@@ -12231,6 +12235,9 @@ typedef uint64_t atomic_u64 ATOMIC_TYPE(8);
 #if HAS_INT128
 typedef u128 atomic_u128 ATOMIC_TYPE(16);
 #endif
+
+#if !defined(FREESTANDING_LGRT_DISABLE_LIBATOMIC_FUNCS)
+
 typedef uintptr_t lock_word __attribute__((__aligned__(sizeof(uintptr_t))));
 
 // Objects that are not lock-free are accessed under a lock chosen by hashing
@@ -12789,8 +12796,11 @@ bool atomic_is_lock_free(size_t size, void *ptr) {
     return false;
 }
 
+#endif
+
 // The generic routines leave lock-free objects to the sized routines, declared
-// here and defined after them.
+// here and defined after them. What else builds on these calls the program's
+// where FREESTANDING_LGRT_DISABLE_LIBATOMIC_FUNCS leaves them out.
 //
 // Workaround: GCC before 8, SuperH: at -O3, it cannot allocate registers for
 // the atomic sequences of several sizes in one function, so the sized routines
@@ -12917,6 +12927,8 @@ bool atomic_compare_exchange_16(
     int failure
 ) ASM_LABEL(__atomic_compare_exchange_16) SIZED_NOINLINE;
 #endif
+
+#if !defined(FREESTANDING_LGRT_DISABLE_LIBATOMIC_FUNCS)
 
 void atomic_load(size_t size, void *src, void *dest, int model) ASM_LABEL(__atomic_load);
 void atomic_load(size_t size, void *src, void *dest, int model) {
@@ -13609,6 +13621,8 @@ bool atomic_compare_exchange_16(
 
 #endif
 
+#endif
+
 #if HAS_ATOMICS
 
 // These define __atomic_fetch_OP_N for each OP and N. Under the lock, values
@@ -13623,6 +13637,13 @@ bool atomic_compare_exchange_16(
 #define OP_XOR(x, v) ((x) ^ (v))
 #define OP_NAND(x, v) (~((x) & (v)))
 
+#define FETCH_DECLARATION(op, n, type) \
+    type atomic_fetch_##op##_##n( \
+        volatile void *ptr, type val, int model \
+    ) ASM_LABEL(__atomic_fetch_##op##_##n);
+
+#if !defined(FREESTANDING_LGRT_DISABLE_LIBATOMIC_FUNCS)
+
 // Workaround: GCC 13.1 and 13.2, C2x and later, optimising beyond -O1: dead
 // store elimination drops the store of the new value, which store_object then
 // reads, so the routines under the lock write back what was in its place, and
@@ -13636,9 +13657,7 @@ bool atomic_compare_exchange_16(
 // fetch(op, n) names the builtin, or the function, that the lock-free path
 // calls.
 #define FETCH_OP(op, apply, n, type, atomic_type, arith_type, fetch) \
-    type atomic_fetch_##op##_##n( \
-        volatile void *ptr, type val, int model \
-    ) ASM_LABEL(__atomic_fetch_##op##_##n); \
+    FETCH_DECLARATION(op, n, type) \
     type atomic_fetch_##op##_##n(volatile void *ptr, type val, int model) { \
         lock_word *lock; \
         type x; \
@@ -13745,6 +13764,31 @@ FETCH_OPS(and, OP_AND)
 FETCH_OPS(or, OP_OR)
 FETCH_OPS(xor, OP_XOR)
 FETCH_OPS(nand, OP_NAND)
+
+#else
+
+// The __sync routines below call those of the program.
+#if HAS_INT128
+#   define FETCH_DECLARATION_16(op) FETCH_DECLARATION(op, 16, u128)
+#else
+#   define FETCH_DECLARATION_16(op)
+#endif
+
+#define FETCH_DECLARATIONS(op) \
+    FETCH_DECLARATION(op, 1, uint8_t) \
+    FETCH_DECLARATION(op, 2, uint16_t) \
+    FETCH_DECLARATION(op, 4, uint32_t) \
+    FETCH_DECLARATION(op, 8, uint64_t) \
+    FETCH_DECLARATION_16(op)
+
+FETCH_DECLARATIONS(add)
+FETCH_DECLARATIONS(sub)
+FETCH_DECLARATIONS(and)
+FETCH_DECLARATIONS(or)
+FETCH_DECLARATIONS(xor)
+FETCH_DECLARATIONS(nand)
+
+#endif
 
 #if !defined(FREESTANDING_LGRT_DISABLE_LIBC_FUNCS) && __STDC_VERSION__ >= 201112L \
  && defined(__has_include)
@@ -13891,7 +13935,7 @@ SYNC_SIZE(16, u128)
 #if WORD_CAS
 void sync_synchronize(void) ASM_LABEL(__sync_synchronize);
 void sync_synchronize(void) {
-    fence();
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
 }
 #endif
 
@@ -13913,7 +13957,9 @@ FE_ABI void atomic_feraiseexcept(int excepts) __asm__ (
     XSTR(__USER_LABEL_PREFIX__) "__atomic_feraiseexcept"
 );
 
-#if !defined(FREESTANDING_LGRT_ENABLE_FLOAT)
+#if defined(FREESTANDING_LGRT_DISABLE_LIBATOMIC_FUNCS)
+    // The program's raises them.
+#elif !defined(FREESTANDING_LGRT_ENABLE_FLOAT)
     // Nothing to raise.
 #elif (defined(__i386__) || defined(__x86_64__)) \
    && (defined(__SSE__) \
